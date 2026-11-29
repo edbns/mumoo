@@ -296,3 +296,37 @@ test('a card may name a board the server knows, and no other', () => {
   assert.equal(validFeedback(kept), true, 'a card kept from before the merge still counts');
   assert.equal(kept.slot.board, 'rave-warehouse', 'for the board it was merged into');
 });
+
+test('trap and hip-hop share Luxury & Flex and Street & Concrete: every reel interleaves both crates, and what the words are about leads from either', async () => {
+  const { server, boards, pack } = await load();
+  try {
+    const items = boards.BOARDS.flatMap(board => filed(board.id[0] + board.id.at(-1), board.id, 8));
+    const crate = wanted => boards.songCrate(wanted, items, 'song').map(board => board.id).sort();
+    assert.deepEqual(crate({ genre: 'Hip-Hop & Rap', subGenre: 'Trap', style: 'trap music' }), ['luxury-flex', 'street-concrete']);
+    assert.deepEqual(crate({ genre: 'Hip-Hop & Rap', subGenre: 'General Hip-Hop', style: 'hip-hop' }), ['luxury-flex', 'street-concrete']);
+    assert.deepEqual(crate({ genre: 'Latin & Urbano', subGenre: 'Latin Trap', style: 'Latin trap' }), ['luxury-flex', 'street-concrete']);
+    assert.deepEqual(crate({ genre: 'Hip-Hop & Rap', subGenre: 'Phonk' }), ['block-party'], 'a board that owns the song shares it with none');
+    assert.deepEqual(crate({ genre: 'Pop', subGenre: 'General Pop', style: 'pop music' }), ['pop-studio']);
+    assert.deepEqual(pack.interleaved([['a1', 'a2', 'a3'], ['b1'], []]), ['a1', 'b1', 'a2', 'a3']);
+
+    const trap = profile();
+    trap.creator = { primaryGenre: { value: 'Hip-Hop & Rap', source: 'creator' }, subGenre: { value: 'Trap', source: 'creator' }, style: { value: 'trap music', name: 'trap music', source: 'creator' } };
+    trap.lyricMeaning.meaning = { attitude: 'confident', sadness: 0, intensity: 4, themes: ['money'] };
+    const flex = filed('L', 'luxury-flex', 60);
+    const cash = filed('C', 'luxury-flex', 4, { tags: ['cash'] });
+    const street = filed('S', 'street-concrete', 64);
+    const library = [...flex, ...cash, ...street, ...filed('b', 'block-party', 20)];
+    const rows = ['photography', 'triptych', 'fisheye', 'typewriter', 'thermal', 'riso', 'window', 'silhouette'];
+    const reels = rows.map(row => pack.recommendRow(row, trap, 0, [], library, false, {}, { seed: 'one' })[0]);
+    const used = reels.flatMap(slot => slot.reelIds ?? []);
+    assert.ok(used.every(id => /^[LCS]/.test(id)), 'never off the crate');
+    const fromFlex = used.filter(id => /^[LC]/.test(id)).length;
+    const fromStreet = used.filter(id => id.startsWith('S')).length;
+    assert.ok(Math.abs(fromFlex - fromStreet) <= used.length * 0.2, `half and half: ${fromFlex} flex, ${fromStreet} street`);
+    for (const slot of reels) {
+      assert.ok(slot.reelIds.some(id => /^[LC]/.test(id)) && slot.reelIds.some(id => id.startsWith('S')), `${slot.id}: both crates in one reel`);
+      assert.ok(['luxury-flex', 'street-concrete'].includes(slot.board), `${slot.id} names a board of its crate`);
+    }
+    for (const id of cash.map(item => item.id)) assert.ok(used.includes(id), `${id}: the cash the words are about is dealt`);
+  } finally { await server.close(); }
+});

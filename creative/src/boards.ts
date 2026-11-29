@@ -189,14 +189,38 @@ export function songBoards(wanted: BoardWanted, items: readonly { boards?: reado
 }
 
 /**
- * The board one row of the shelf is dealt from, or null while no board is filled. Every row of a song takes its best board, and
- * keeps it through every Refresh: Refresh deals new pictures from it, never another scene. Only boards that fit exactly as well
- * as the best share the rows.
+ * Boards that share a sound's songs half and half, whichever of them fits best: trap and hip-hop wear the flex and the street alike
+ * (the owner's call of 29 Nov 2026), so their reels are edited from both crates, interleaved.
+ */
+const SHARED: readonly { boards: readonly string[]; songs: RegExp }[] = [
+  { boards: ['luxury-flex', 'street-concrete'], songs: /trap|hip[- ]?hop|\brap\b/i },
+];
+
+/**
+ * The crate a song is dealt from, or none while no board is filled: its best filled board, every filled board that fits exactly as
+ * well, and the boards `SHARED` with one of them for this song. A board that owns the song (`owns`) shares it with none.
+ */
+export function songCrate(wanted: BoardWanted, items: readonly { boards?: readonly string[] }[], song: string): Board[] {
+  const ranked = songBoards(wanted, items, song);
+  if (!ranked.length) return [];
+  const top = boardFit(ranked[0], wanted);
+  const crate = ranked.filter(board => boardFit(board, wanted) === top);
+  const names = [wanted.style, wanted.subGenre, wanted.genre].filter(Boolean).join(' | ');
+  for (const share of SHARED) {
+    if (!share.songs.test(names) || !crate.some(board => share.boards.includes(board.id))) continue;
+    for (const id of share.boards) {
+      const board = ranked.find(entry => entry.id === id);
+      if (board && !crate.includes(board)) crate.push(board);
+    }
+  }
+  return crate;
+}
+
+/**
+ * The board one row of single pictures is dealt from, or null while no board is filled: one of the song's crate (`songCrate`), kept
+ * through every Refresh, so Refresh deals new pictures from it, never another scene.
  */
 export function boardForRow(row: string, wanted: BoardWanted, items: readonly { boards?: readonly string[] }[], song: string): Board | null {
-  const ranked = songBoards(wanted, items, song);
-  if (!ranked.length) return null;
-  const top = boardFit(ranked[0], wanted);
-  const best = ranked.filter(board => boardFit(board, wanted) === top);
-  return best[hash(`${song}:${row}`) % best.length];
+  const crate = songCrate(wanted, items, song);
+  return crate.length ? crate[hash(`${song}:${row}`) % crate.length] : null;
 }

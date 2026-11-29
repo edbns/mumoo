@@ -25,7 +25,7 @@ import type { CoverRead } from './cover-palette';
 import { dealLooks, isLookFamily, liveLookTitle, type LiveLookId, type LookFamily } from './live-look-deal';
 import { coloursFor } from './genre-guide';
 import { colourFit, inLane, learnedDraw, learnedNudge, libraryFit, pickLibrary, showing, usualRate, wantsOf, type Learned, type LibraryPicture, type LibraryWanted } from './library-pick';
-import { boardForRow, songBoards } from './boards';
+import { boardForRow, songBoards, songCrate } from './boards';
 import {
   dealTreatments,
   isTreatmentId,
@@ -340,12 +340,14 @@ function rowLibrary(row: ShelfRow, profile: CreativeProfileV1, wanted: LibraryWa
     }
     return all;
   };
+  const crate = board ? songCrate(wanted, library, profile.clip.sourceSha256) : [];
   /**
-   * The Director's footage: the row's board alone, so every reel of the song stays in its one scene however often it is refreshed
-   * (the empty group after it is the "rest of the library" that footage without a board walks); the whole library while no board is filled.
+   * The Director's footage: the song's crate alone, each of its boards a group the reels interleave (`footageOrder`), so every reel of
+   * the song stays in its scene however often it is refreshed (the empty group after them is the "rest of the library" that footage
+   * without a board walks); the whole library while no board is filled.
    */
-  const footage = () => (board ? [library.filter(item => item.boards?.includes(board.id)), []] : [library]);
-  return { board, from, footage };
+  const footage = () => (board ? [...crate.map(one => library.filter(item => item.boards?.includes(one.id))), []] : [library]);
+  return { board, crate, from, footage };
 }
 
 /** How many library pictures a Director's reel is edited from, and how many of them are clips when the library has that many (video sells). */
@@ -499,20 +501,22 @@ const directedRows = (): readonly ShelfRow[] => SHELF_ROWS.map(def => def.id)
   .filter(row => row === 'photography' || isTreatmentId(row) || isLookRow(row) || row === 'riso' || row === 'window' || row === 'silhouette');
 
 /**
- * Everything the Director may edit for this song in the order a deal walks it: the board chosen for the song, then the other boards
- * that fit it, then the rest of the library that suits it (`boardOrder` keeps another genre's pictures out), each walked with fit,
+ * Everything the Director may edit for this song in the order a deal walks it: the boards of the song's crate, interleaved one picture
+ * from each in turn so a reel of a shared crate is never one board then the other (`interleaved`), then the rest of the library that
+ * suits it (`boardOrder` keeps another genre's pictures out), each walked with fit,
  * learning, the deal's own draw and what the person saw lately. Every run of `size` carries clips (video sells) in the share the
  * footage has them, at least `REEL_CLIPS` where it can. Each lap round the footage is drawn afresh (`lap`).
  */
 function footageOrder(groups: readonly (readonly LibraryPicture[])[], wanted: LibraryWanted, song: string, size: number, seen: Deal['seen']): LibraryPicture[] {
   const taken = new Set<string>();
-  const walked = groups.flatMap((group, at) => {
+  const walks = groups.map((group, at) => {
     // The rest of the library: a picture kept for another genre stays out while two others suit the song.
     const suits = at === groups.length - 1 ? group.filter(item => libraryFit(item, wanted) !== null) : group;
     const fresh = (suits.length >= 2 ? suits : group).filter(item => !taken.has(item.id));
     fresh.forEach(item => taken.add(item.id));
     return fresh.length ? boardOrder(fresh, wanted, song, size, seen) : [];
   });
+  const walked = [...interleaved(walks.slice(0, -1)), ...walks.at(-1)!];
   const clips = walked.filter(isClip);
   const stills = walked.filter(item => !isClip(item));
   const perRun = Math.min(size, Math.max(REEL_CLIPS, Math.round(size * clips.length / Math.max(1, walked.length))));
@@ -525,6 +529,12 @@ function footageOrder(groups: readonly (readonly LibraryPicture[])[], wanted: Li
     order.push(...run);
   }
   return order;
+}
+
+/** The boards' orders dealt into one, a picture from each in turn; a board that runs out leaves the rest to the others. */
+export function interleaved<T>(orders: readonly (readonly T[])[]): T[] {
+  const longest = Math.max(0, ...orders.map(order => order.length));
+  return Array.from({ length: longest }, (_, step) => orders.flatMap(order => (step < order.length ? [order[step]] : []))).flat();
 }
 
 /** Each template asks for the same footage: it is walked once per library, visit (`seen`) and Refresh size. */
@@ -626,7 +636,7 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   const directed = directedRows();
   const place = directed.indexOf(row);
   const directedRow = place >= 0;
-  const { board, from, footage } = rowLibrary(directedRow ? 'photography' : row, profile, wanted, library);
+  const { board, crate, from, footage } = rowLibrary(directedRow ? 'photography' : row, profile, wanted, library);
   const risoLibrary = pickLibrary(from(risoCapable), wanted, song, 0, 50).map(item => item.id);
   const risoPhotos: PhotoSources = { plateIds: cutOutPlates, libraryIds: risoLibrary };
   /** A row of one effect: library pictures that fit the song, or the person's own picture (lookSlots). */
@@ -690,9 +700,20 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
     ? learned.map((slot, index) => ({ ...slot, layout: { ...slot.layout, seed: (slot.layout.seed & ~1) | ((index + turn.at) & 1) } }))
     : learned;
   const edited = reel.length < 2 ? ordered : ordered.map((slot, index) => reeled(slot, reel, index));
-  // A card tells its board only when it really draws a library picture from it.
-  const filed = (slot: CreativesPackSlot) => board && [slot.libraryId, ...(slot.reelIds ?? [])].some(id => id && library.find(item => item.id === id)?.boards?.includes(board.id));
-  const boarded = board ? edited.map(slot => (filed(slot) ? { ...slot, board: board.id } : slot)) : edited;
+  // A card tells its board only when it really draws a library picture from it: a reel of a shared crate, the board its first such picture is on.
+  const filed = (slot: CreativesPackSlot) => {
+    const ours = board ? [board, ...crate.filter(one => one.id !== board.id)] : [];
+    for (const id of [slot.libraryId, ...(slot.reelIds ?? [])]) {
+      const boards = library.find(item => item.id === id)?.boards ?? [];
+      const on = ours.find(one => boards.includes(one.id));
+      if (on) return on.id;
+    }
+    return undefined;
+  };
+  const boarded = board ? edited.map(slot => {
+    const id = filed(slot);
+    return id ? { ...slot, board: id } : slot;
+  }) : edited;
   // The brain keeps how well the picture a card opens on carries the genre's colours, so Learning can tell whether that is worth it.
   const colourOf = (slot: CreativesPackSlot) => {
     const lead = library.find(item => item.id === (slot.reelIds?.[0] ?? slot.libraryId));
