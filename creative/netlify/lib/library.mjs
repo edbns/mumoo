@@ -165,7 +165,8 @@ async function prepareItem(row) {
         const width = Number.isInteger(answer.done.width) ? answer.done.width : null;
         const height = Number.isInteger(answer.done.height) ? answer.done.height : null;
         const small = Number(answer.done.bytes?.small) > 0;
-        await sql`update library_items set ready = true, problem = null, prepare_job = null, shots = ${shots}::jsonb, width = ${width}, height = ${height}, small = ${small} where id = ${row.id}`;
+        const motion = Number.isFinite(answer.done.motion) ? answer.done.motion : null;
+        await sql`update library_items set ready = true, problem = null, prepare_job = null, shots = ${shots}::jsonb, width = ${width}, height = ${height}, small = ${small}, motion = ${motion} where id = ${row.id}`;
       }
       return;
     }
@@ -458,7 +459,7 @@ export async function removeItem(id) {
 export async function listApproved() {
   await prepareWaiting();
   // An item on a board kept apart (Memes & Funny) is never used on a song's creatives, even when it is on another board too.
-  const rows = await db()`select id, kind, attitudes, tags, genre, sub_genre, boards, looks, colours, cutout, shots, small from library_items
+  const rows = await db()`select id, kind, attitudes, tags, genre, sub_genre, boards, looks, colours, cutout, shots, small, motion from library_items
     where arrived and ready and status = 'approved' and not (boards && ${APART_BOARDS}::text[]) order by created_at desc limit ${LIBRARY_MAX}`;
   const learned = await learnedCounts();
   return Promise.all(rows.map(async (row) => ({
@@ -472,6 +473,7 @@ export async function listApproved() {
     ...(row.looks && Object.keys(row.looks).length ? { looks: row.looks } : {}),
     ...(row.colours ? { colours: { palette: row.colours.palette, lightness: row.colours.lightness, saturation: row.colours.saturation, contrast: row.colours.contrast } } : {}),
     ...(learned.has(row.id) ? learned.get(row.id) : {}),
+    ...(row.motion !== null && row.motion !== undefined ? { motion: row.motion } : {}),
     url: await signedDownload(row.kind === 'photo' ? keyOf(row.id) : posterKey(row.id), null, LIBRARY_LINK_SECONDS),
     ...(row.kind === 'photo' ? (row.cutout ? { cutoutUrl: await signedDownload(cutoutKey(row.id), null, LIBRARY_LINK_SECONDS) } : {}) : { motionUrl: await signedDownload(motionKey(row.id), null, LIBRARY_LINK_SECONDS), ...(row.small ? { smallUrl: await signedDownload(smallKey(row.id), null, LIBRARY_LINK_SECONDS) } : {}), ...(row.shots ? { shots: row.shots } : {}) }),
   })));

@@ -33,6 +33,8 @@ export type LibraryPicture = {
   /** The same clip at most 540 wide, once our worker has made it: the shelf streams it while a card plays. */
   smallUrl?: string;
   shots?: [number, number][];
+  /** How much a clip moves (prepare-media's mean change from one frame to the next, its cuts left out). Absent for a photo or a clip not measured yet. */
+  motion?: number;
   /** What people did with cards drawn from it lately (`learnedCounts` on the server), and the same for each lane the brain chose for the song. */
   learned?: Learned;
   learnedLanes?: Readonly<Record<string, Learned>>;

@@ -37,13 +37,24 @@ export const PIN_GAP_MS = 3000;
 const CLEARLY_SEEN = 0.6;
 
 export type LyricLine = { text: string; startMs: number; endMs: number };
-export type MatchPicture = { id: string; tags: readonly string[]; looks?: Readonly<Record<string, number>> };
+export type MatchPicture = { id: string; tags: readonly string[]; looks?: Readonly<Record<string, number>>; motion?: number };
 /** A clip pinned under a sung line: from the line's start (`atMs`) to its end. */
 export type LyricPin = { atMs: number; endMs: number; id: string };
 
 /** Whether a picture shows `theme`: a tag the admin typed says it (in the theme's words or a line's: "mercedes", "lambo"), or the vision model sees it clearly. */
 export const pictureShows = (picture: MatchPicture, theme: SongTheme) =>
   picture.tags.some(tag => tagShows(tag, theme) || Boolean(LYRIC_WORDS[theme]?.test(tag))) || (picture.looks?.[theme] ?? 0) >= CLEARLY_SEEN;
+
+/**
+ * Of the clips that fit a line, the ones that move the most: those at least as lively as the middle one of them (measured clips only;
+ * a clip not measured yet stands with them). A matched clip is a beat the eye catches, so a still-looking clip under a line is wasted.
+ */
+export function moving<T extends MatchPicture>(fitting: readonly T[]): T[] {
+  const measured = fitting.map(clip => clip.motion).filter((motion): motion is number => typeof motion === 'number').sort((a, b) => a - b);
+  if (measured.length < 2) return [...fitting];
+  const middle = measured[Math.floor(measured.length / 2)];
+  return fitting.filter(clip => typeof clip.motion !== 'number' || clip.motion >= middle);
+}
 
 function hash(text: string) {
   let h = 2166136261;
@@ -68,7 +79,7 @@ export function lyricPins(lines: readonly LyricLine[], clips: readonly MatchPict
     if (last && line.startMs - last.atMs < PIN_GAP_MS) continue;
     const things = lineThings(line.text);
     if (!things.length) continue;
-    const fitting = clips.filter(clip => !used.has(clip.id) && things.some(theme => pictureShows(clip, theme)));
+    const fitting = moving(clips.filter(clip => !used.has(clip.id) && things.some(theme => pictureShows(clip, theme))));
     if (!fitting.length) continue;
     const picked = [...fitting].sort((a, b) => hash(`${draw}:${line.startMs}:${a.id}`) - hash(`${draw}:${line.startMs}:${b.id}`))[0];
     used.add(picked.id);

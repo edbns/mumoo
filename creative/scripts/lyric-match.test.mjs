@@ -132,3 +132,11 @@ test('the server takes pins only as places in the reel', () => {
   assert.ok(reelIds(opts('x')).refused);
   assert.ok(reelIds(opts(Array.from({ length: 7 }, () => ({ atMs: 0, endMs: 1, asset: 0 })))).refused, 'too many');
 });
+
+test('of the clips a line names, the ones that move the most are picked', () => {
+  const cars = [clip('still1', ['car']), clip('still2', ['car']), clip('fast1', ['car']), clip('fast2', ['car'])];
+  cars[0].motion = 0.8; cars[1].motion = 1.2; cars[2].motion = 9; cars[3].motion = 14;
+  const picked = new Set(Array.from({ length: 24 }, (_, k) => match.lyricPins([line('benz', 0)], cars, 15000, `card${k}`)[0].id));
+  assert.deepEqual([...picked].sort(), ['fast1', 'fast2']);
+  assert.deepEqual(match.moving([clip('a'), { ...clip('b'), motion: 1 }]).map(one => one.id), ['a', 'b'], 'one measured clip says nothing yet');
+});

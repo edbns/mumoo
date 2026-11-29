@@ -1,7 +1,7 @@
 import unittest
 
 from modal_prepare_media_staging import (
-    BOARD_SCENES, LOOKS, READER_ASK, SEEN_WORDS, asked, boards_from, looks_from, opening_dark_ms, reading_from, seen_from, shots_from,
+    BOARD_SCENES, LOOKS, READER_ASK, SEEN_WORDS, asked, boards_from, looks_from, motion_from, opening_dark_ms, reading_from, seen_from, shots_from,
     size_from, strength,
 )
 
@@ -45,6 +45,14 @@ class FirstShot(unittest.TestCase):
     def test_one_shot_keeps_its_picture(self):
         self.assertEqual(shots_from(scene_log(0), 900, 800), [[700, 900]])
         self.assertEqual(shots_from(scene_log(0), 5000, 0), [[0, 5000]])
+
+
+class Moving(unittest.TestCase):
+    def test_how_much_a_clip_moves_leaves_out_its_cuts(self):
+        log = lambda changes: "".join(f"[Parsed_metadata_3 @ 0x1] frame:{i} pts:{i}\n[Parsed_metadata_3 @ 0x1] lavfi.signalstats.YDIF={value}\n" for i, value in enumerate(changes))
+        self.assertEqual(motion_from(log([0] + [4.0] * 18 + [90.0])), 4.0)
+        self.assertGreater(motion_from(log([0] + [12.0] * 19)), motion_from(log([0] + [1.5] * 19)))
+        self.assertIsNone(motion_from(""))
 
 
 class Size(unittest.TestCase):

@@ -52,7 +52,7 @@ MASK_SIDE = 640
 MODEL_PATH = "/models/u2net.onnx"
 MODEL_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net.onnx"
 MODEL_MD5 = "60024c5c889badc19c04ad937298a77b"
-OUTPUTS = {"photo": {"cutout"}, "motion": {"motion", "poster"}, "small": {"small"}, "describe": set()}
+OUTPUTS = {"photo": {"cutout"}, "motion": {"motion", "poster"}, "small": {"small"}, "describe": set(), "measure": set()}
 # Outputs a kind may also be asked for.
 OPTIONAL = {"motion": {"small"}}
 # The shelf's copy of a clip: a card is a few hundred pixels wide, and a light file reaches the page and is decoded in a moment.
@@ -480,6 +480,24 @@ def shots_from(log: str, milliseconds: int, dark_ms: int = 0) -> list[list[int]]
     return out[:MAX_SHOTS]
 
 
+def motion_from(log: str) -> float | None:
+    """How much a clip moves: the mean change of brightness from one frame to the next (signalstats YDIF, 0-255, at 30 fps and 160 high),
+    leaving out the biggest tenth, which are its cuts and flashes. None when no frame was measured."""
+    changes = sorted(float(value) for value in re.findall(r"lavfi\.signalstats\.YDIF=([0-9.]+)", log))[1:]
+    if not changes:
+        return None
+    kept = changes[: max(1, int(len(changes) * 0.9))]
+    return round(sum(kept) / len(kept), 2)
+
+
+def measure(clip: Path) -> float | None:
+    """`motion_from` a prepared clip (for clips prepared before it was measured)."""
+    return motion_from(run([
+        "ffmpeg", "-hide_banner", "-i", str(clip), "-an",
+        "-vf", f"fps=30,scale=-2:160,{MOVED}", "-f", "null", "-",
+    ], 300, stream="stderr"))
+
+
 def opening_dark_ms(log: str) -> int:
     """How long a clip opens on black or fades in, in ms, from the brightness of its first frames (signalstats YAVG, 0-255).
     A clip that is dark all the way through (a night scene) is not dark at its opening: nothing is skipped."""
@@ -515,6 +533,10 @@ def seconds_of(path: Path) -> float:
 LIGHTER = [(22, "8M", MAX_SECONDS), (27, "4M", MAX_SECONDS), (30, "3M", 30)]
 
 
+# How much each frame changed from the one before, written to the log (`motion_from`).
+MOVED = "signalstats,metadata=print:key=lavfi.signalstats.YDIF"
+
+
 def encode(source: Path, clip: Path, crf: int = 22, rate: str = "8M", seconds: int = MAX_SECONDS) -> str:
     """The small H.264 copy (at most `seconds` long) and the scene detector's log, from one pass over `source`."""
     # One pass over the source: the picture is decoded once and goes to the small H.264 copy and, scaled down, to the scene detector.
@@ -525,7 +547,7 @@ def encode(source: Path, clip: Path, crf: int = 22, rate: str = "8M", seconds: i
         # Full HD at most (never enlarged): the cloud render is 1080x1920, and a clip kept at 720 wide came out soft.
         "[full]scale='min(1080,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p[small];"
         # The first frame is always kept (it is at 0, which is no cut): a video of one shot has no scene change, and an output that receives no frame makes ffmpeg fail.
-        f"[look]scale=-2:160,select='gt(scene,{SCENE_THRESHOLD})+eq(n,0)',showinfo[scenes]",
+        f"[look]scale=-2:160,split=2[cuts][moves];[cuts]select='gt(scene,{SCENE_THRESHOLD})+eq(n,0)',showinfo[scenes];[moves]{MOVED},nullsink",
         "-map", "[small]", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-maxrate", rate, "-bufsize", f"{int(rate[:-1]) * 2}M",
         "-g", "10", "-bf", "0", "-movflags", "+faststart", str(clip),
         "-map", "[scenes]", "-f", "null", "-",
@@ -564,7 +586,7 @@ def size_of(path: Path) -> list[int]:
     return size_from(run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(path)], 60))
 
 
-def motion(source: Path, directory: Path) -> tuple[bytes, bytes, list[list[int]], list[int]]:
+def motion(source: Path, directory: Path) -> tuple[bytes, bytes, list[list[int]], list[int], float | None]:
     # A longer video keeps its first MAX_SECONDS (an ad uses a few seconds of it); GIFs sometimes report no duration.
     seconds = min(seconds_of(source), MAX_SECONDS)
     clip = directory / "clip.mp4"
@@ -595,7 +617,7 @@ def motion(source: Path, directory: Path) -> tuple[bytes, bytes, list[list[int]]
         "-frames:v", "1", "-q:v", "3", str(poster),
     ], 60)
     # The clip is never enlarged, so its size is the source's (up to full HD): what the person's pictures are really made of.
-    return clip.read_bytes(), poster.read_bytes(), shots_from(log, milliseconds, round(dark * 1000)), size_of(clip)
+    return clip.read_bytes(), poster.read_bytes(), shots_from(log, milliseconds, round(dark * 1000)), size_of(clip), motion_from(log)
 
 
 def small_copy(clip: Path, directory: Path) -> bytes:
@@ -614,7 +636,8 @@ def small_copy(clip: Path, directory: Path) -> bytes:
 
 @app.function(image=image, cpu=4, memory=4096, min_containers=0, max_containers=6, scaledown_window=60, timeout=600)
 def prepare(kind: str, source: str, puts: dict[str, str]) -> dict:
-    """Returns {"ok": True, "bytes": {output: size}, "shots": [[start_ms, end_ms], ...], "width", "height" (video or GIF only)},
+    """Returns {"ok": True, "bytes": {output: size}, "shots": [[start_ms, end_ms], ...], "width", "height", "motion" (video or GIF only)},
+    for "measure" {"ok": True, "motion": `motion_from` or None},
     for `describe` {"ok": True, "looks": {look: 0..1}, "seen": [tag, ...], "boards": {board: 0..1}, "embedding": [768 numbers],
     "reading": {description, boards, sure} or None}, or {"ok": False, "error": words for the person}."""
     with tempfile.TemporaryDirectory(prefix="mumoo-prepare-") as name:
@@ -624,19 +647,21 @@ def prepare(kind: str, source: str, puts: dict[str, str]) -> dict:
             download(source, file)
             if kind == "describe":
                 return {"ok": True, **describe(file, directory)}
+            if kind == "measure":
+                return {"ok": True, "motion": measure(file)}
             if kind == "photo":
                 made = {"cutout": (cutout(file), "image/png")}
             elif kind == "small":
                 made = {"small": (small_copy(file, directory), "video/mp4")}
             else:
-                clip, poster, found, size = motion(file, directory)
+                clip, poster, found, size, moved = motion(file, directory)
                 made = {"motion": (clip, "video/mp4"), "poster": (poster, "image/jpeg")}
                 if "small" in puts:
                     clip_file = directory / "clip.mp4"
                     made["small"] = (small_copy(clip_file, directory), "video/mp4")
             for output, (data, content_type) in made.items():
                 upload(puts[output], data, content_type)
-            return {"ok": True, "bytes": {output: len(data) for output, (data, _) in made.items()}, **({"shots": found, "width": size[0], "height": size[1]} if kind == "motion" else {})}
+            return {"ok": True, "bytes": {output: len(data) for output, (data, _) in made.items()}, **({"shots": found, "width": size[0], "height": size[1], "motion": moved} if kind == "motion" else {})}
         except PrepareError as problem:
             return {"ok": False, "error": str(problem)}
         except Exception:  # noqa: BLE001 - anything else is ours, not the person's
@@ -690,3 +715,16 @@ def smalls(jobs: str, results: str) -> None:
         out[item["id"]] = True if isinstance(answer, dict) and answer.get("ok") else (answer.get("error") if isinstance(answer, dict) else str(answer))
     Path(results).write_text(json.dumps(out))
     print(f"{sum(value is True for value in out.values())} of {len(items)} small copies made")
+
+
+@app.local_entrypoint()
+def motions(jobs: str, results: str) -> None:
+    """How much each clip prepared before it was measured moves: `jobs` is a JSON file of [{id, source}] (links that already expire),
+    `results` where {id: number | None | words} is written. Run by creative/scripts/measure-motion.mjs."""
+    items = json.loads(Path(jobs).read_text())
+    answers = prepare.starmap([("measure", storage_link(item["source"]), {}) for item in items], return_exceptions=True)
+    out = {}
+    for item, answer in zip(items, answers):
+        out[item["id"]] = answer.get("motion") if isinstance(answer, dict) and answer.get("ok") else (answer.get("error") if isinstance(answer, dict) else str(answer))
+    Path(results).write_text(json.dumps(out))
+    print(f"{sum(isinstance(value, (int, float)) for value in out.values())} of {len(items)} clips measured")
