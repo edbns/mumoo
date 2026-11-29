@@ -606,3 +606,12 @@ test('phonk is cut as Brazilian funk is at every drive, slowed included', () => 
     }
   }
 });
+
+test('house that peaks hard takes the club\'s own looks beside Boiler Room, each template another; deep, Afro and slap house keep theirs', () => {
+  const house = { genre: 'Electronic & Dance (EDM)', subGenre: 'House' };
+  assert.deepEqual(presets.presetsFor(house, 0.88), ['afterhours', 'strobe', 'y2k']);
+  assert.deepEqual(new Set([0, 1, 2].map(place => presets.presetAt(house, place, 0.88))), new Set(['afterhours', 'strobe', 'y2k']));
+  assert.deepEqual(presets.presetsFor(house, 0.6), ['kodak', 'afterhours'], 'a groovy house track stays warm and filmed');
+  assert.deepEqual(presets.presetsFor({ ...house, subGenre: 'Afro House' }, 0.88), ['afterhours']);
+  assert.deepEqual(presets.presetsFor({ ...house, subGenre: 'Deep House' }, 0.9), ['afterhours']);
+});

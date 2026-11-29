@@ -214,6 +214,21 @@ export function presetFit(preset: PresetDef, song: SongGenre): number {
  * broader word that do, else the nearest in pace (never a fast one on a slow song). A song none fits is cut as Raw 16mm, the most popular.
  */
 export function presetsFor(heard: SongGenre, drive?: number | null): PresetId[] {
+  const named = (heard.style || heard.subGenre || heard.genre || '').toLowerCase();
+  const peak = typeof drive === 'number' ? PEAK_LOOKS.find(rule => drive >= rule.from && rule.songs.test(named)) : undefined;
+  const looks = genreLooks(heard, drive);
+  return peak ? [...new Set([...looks, ...peak.presets])] : looks;
+}
+
+/**
+ * Music that peaks harder than its genre's looks go (the owner's call of 29 Nov 2026: a house track at drive 0.88 was Boiler Room on every
+ * card, "very simple and not sellable"): from `from` up it also takes the club's own looks, each template and Refresh another.
+ */
+const PEAK_LOOKS: readonly { songs: RegExp; from: number; presets: readonly PresetId[] }[] = [
+  { songs: /^(?!.*(deep|afro|slap) house).*house/, from: 0.75, presets: ['strobe', 'y2k'] },
+];
+
+function genreLooks(heard: SongGenre, drive?: number | null): PresetId[] {
   const song = funkLike(heard);
   if (song !== heard && typeof drive === 'number' && drive < SLOW_DRIVE) return ['kodak'];
   const fits = PRESETS.map(preset => ({ preset, fit: presetFit(preset, song) })).filter(entry => entry.fit > 0);
