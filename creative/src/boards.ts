@@ -52,7 +52,7 @@ export const BOARDS: readonly Board[] = [
     styles: ['hip-hop', 'trap music', 'drill', 'UK drill', 'boom bap', 'grime', 'road rap'],
     subGenres: ['Trap', 'Boom Bap / Lo-Fi', 'General Hip-Hop'], genres: ['Hip-Hop & Rap'],
     primary: ['Hip-hop', 'trap', 'drill', 'UK drill', 'boom bap', 'grime'],
-    hunt: 'Motorbikes and riders, wheelies, highways and city streets at dusk or night, skylines, subway and train stations, basketball hoops, police lights',
+    hunt: 'Riders on the open road (highways, coast and mountain roads at sunset, fog, city traffic), sportbikes in full gear, city streets at dusk or night, skylines, subways and trains, basketball hoops, police lights',
   },
   {
     id: 'block-party', name: 'Block Party',
@@ -60,7 +60,7 @@ export const BOARDS: readonly Board[] = [
       'phonk', 'Brazilian phonk', 'drift phonk', 'phonk house', 'rare phonk', 'doomshop phonk'],
     subGenres: ['Dancehall / Afrobeats', 'Reggaeton'], genres: ['Reggae & Dancehall', 'Latin & Urbano'],
     primary: ['dancehall', 'baile funk', 'reggaeton', 'phonk', 'gqom'],
-    hunt: 'DJ at an outdoor party, crowd outside, street and break dance, sports cars and motorbikes, drifting, glamorous outfits, swag, flexing',
+    hunt: 'DJ at an outdoor party, crowd outside, street and break dance, sports cars, drifting, glamorous outfits, swag; motorbikes as a show: wheelies, stunts, dirt jumps, riders posing in helmets under neon, bikes in dark garages',
     owns: /phonk|gqom/i,
   },
   {

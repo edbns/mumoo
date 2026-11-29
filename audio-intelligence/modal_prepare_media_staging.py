@@ -132,14 +132,16 @@ BOARD_SCENES = {
                      "trees, a jet ski, a horse on the beach, a couple watching the sunset, an infinity pool at dusk",
                      ["a beach at sunset", "an aerial view of a coastline", "the sea at sunset", "palm trees on a beach",
                       "a pier at sunset", "a couple watching the sunset by the sea"]),
-    "street-concrete": ("the city and the ride: motorbikes and riders, a wheelie, highways and city streets at dusk or night, skylines, a "
-                        "subway or train station, a basketball hoop against concrete, police lights",
-                        ["a motorcyclist riding on a city street", "a motorbike doing a wheelie", "a city street at dusk with traffic",
-                         "a subway train in a station", "a basketball hoop against a concrete wall", "a city skyline at night"]),
+    "street-concrete": ("the city and the ride: riders on the open road (a highway, a coast or mountain road at sunset, fog, a city "
+                        "street in traffic), a sportbike in full gear, motorbikes rolling together, city streets at dusk or night, skylines, "
+                        "a subway or train station, a basketball hoop against concrete, police lights",
+                        ["a motorcyclist riding on a highway", "a rider on a coastal road at sunset", "a sportbike rider in full gear",
+                         "a city street at dusk with traffic", "a subway train in a station", "a basketball hoop against a concrete wall"]),
     "block-party": ("the party and the flex mixed, as people edit it today: a DJ at an outdoor party, a crowd outside, street and break "
-                    "dance, sports cars and motorbikes, a car drifting with smoke, glamorous outfits, swag and showing off",
+                    "dance, sports cars, a car drifting with smoke, glamorous outfits, swag; motorbikes as a show, not a ride: a wheelie, "
+                    "a stunt, a jump on a dirt track, a rider posing in a helmet under neon, a bike in a dark garage or a red-lit warehouse",
                     ["a DJ at an outdoor block party", "people dancing in the street", "a sports car drifting with smoke",
-                     "people showing off swag on the street", "a breakdancer on the street", "a crowd at an outdoor party"]),
+                     "a motorbike doing a wheelie stunt", "a rider posing in a helmet under neon light", "a breakdancer on the street"]),
     "luxury-flex": ("wealth on show, in any light and anywhere (a coast road at sunset is still the flex): supercars and their "
                     "interiors, a Mercedes G-Class or a Ferrari, a garage or showroom of cars, a mansion, a yacht, watches, money, "
                     "glamorous people",
