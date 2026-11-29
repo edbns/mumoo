@@ -12,6 +12,7 @@ import { NO_ANALYSIS, acceptsAnalysis, analysisForClip, sameClip, type ClipIdent
 import { MusicAnalysisRunner } from './music-analysis-runner';
 import { StylePrintRunner, useClipTempo, useStyleGuess } from './style-print-runner';
 import { useLyricMeaning } from './lyric-meaning-cloud';
+import { useHeardLyrics } from './heard-lyrics';
 import { SHELF_ROWS } from './creatives-pack';
 import { ownIdsOf, useCart, songKeyOf } from './cart';
 import { CartPanel, ChooseFewer, ChosenBar, DownloadNotice, type CartAction, type CartLine, type ChosenLimit } from './cart-panel';
@@ -174,7 +175,7 @@ function App() {
   const [lyricsInfo, setLyricsInfo] = useState<{ language?: string; origin: 'transcribed' | 'typed' }>({ origin: 'transcribed' });
   /** The same words as `composition.cues`, with the line breaks and timing marks the lyrics editor needs to open on them again. */
   const [lyricWords, setLyricWords] = useState<LyricWord[]>([]);
-  /** The creator said the song has no words (instrumental, or only sounds): nothing is transcribed or read. */
+  /** The creator said the song has no words to show (instrumental, or only sounds): we still listen (`useHeardLyrics`), and never draw what we hear. */
   const [noLyrics, setNoLyrics] = useState(false);
   const [position, setPosition] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -214,8 +215,9 @@ function App() {
   // However videos start while the chosen videos page is open, the person watches them being made in Media, not there.
   const making = download.progress !== null;
   useEffect(() => { if (making && cartOpen) toMedia(); }, [making, cartOpen]);
-  // The words are read the moment they are final (synced and not being edited), so the answer is ready by the creatives screen.
-  const lyricMeaning = useLyricMeaning(accessToken, composition.cues, lyricsInfo.language,
+  const heardLyrics = useHeardLyrics(accessToken, buffer, composition.clipStartMs, clipMs, IS_ALIGNMENT_STAGING && clipValid && noLyrics);
+  // The words are read the moment they are final (synced and not being edited, or heard in a song marked instrumental), so the answer is ready by the creatives screen.
+  const lyricMeaning = useLyricMeaning(accessToken, noLyrics ? heardLyrics?.cues ?? [] : composition.cues, noLyrics ? heardLyrics?.language : lyricsInfo.language,
     IS_ALIGNMENT_STAGING && clipValid && !lyricsState.busy && !lyricsState.dirty);
   // Once the window is settled the brain listens: "I don't know" gets its guess, and a picked style is checked against how it sounds.
   const [styleGuess, answerGuess] = useStyleGuess(accessToken, buffer, clip,
@@ -242,10 +244,11 @@ function App() {
     musicAnalysis: analysisForClip(musicAnalysis, clip),
     ...(lyricMeaning && { lyricMeaning }),
     ...(noLyrics && { noLyrics: true as const }),
+    ...(inCreatives && noLyrics && heardLyrics?.cues.length && { heardLyrics: { cues: heardLyrics.cues, ...(heardLyrics.language ? { language: heardLyrics.language } : {}) } }),
     ...(inCreatives && !noLyrics && { approvedLyrics: { cues: composition.cues, source: 'creator_reviewed' as const, ...lyricsInfo } }),
   } : null;
   // A guess still being made or asked holds the posters too: a yes changes the genre they are painted for.
-  const analysisSettled = profile !== null && profile.musicAnalysis.status !== 'pending' && profile.lyricMeaning?.status !== 'pending'
+  const analysisSettled = profile !== null && profile.musicAnalysis.status !== 'pending' && profile.lyricMeaning?.status !== 'pending' && heardLyrics !== undefined
     && styleGuess.status !== 'listening' && styleGuess.status !== 'asking';
   const valid = (() => {
     if (!buffer) return false;

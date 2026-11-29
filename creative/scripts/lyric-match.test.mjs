@@ -100,7 +100,19 @@ test('a card holds the clip its line names, from the other board of a shared cra
     }
   }
   const silent = { ...song, approvedLyrics: undefined };
-  assert.ok(pack.recommendRow('photography', silent, 0, [], library, false).every(slot => !slot.reelPins), 'no lyrics, no pins');
+  assert.ok(pack.recommendRow('photography', silent, 0, [], library, false).every(slot => !slot.reelPins), 'no words, no pins');
+
+  // Marked instrumental, but words were heard: matched the same, word by word as the transcription times them.
+  const words = ['pull', 'up', 'in', 'the', 'benz'].map((text, i) => ({ text, startMs: 6000 + i * 300, endMs: 6250 + i * 300 }));
+  const hidden = { ...silent, noLyrics: true, heardLyrics: { cues: words } };
+  for (const slot of pack.recommendRow('photography', hidden, 0, [], library, false, {}, { seed: 'x' })) {
+    assert.deepEqual(slot.reelPins?.map(pin => [pin.atMs, pin.id[0]]), [[6000, 'B']], 'the line holds the Mercedes from its first word');
+  }
+});
+
+test('words timed one by one are matched as the lines they are sung in', () => {
+  const words = [['racks', 0], ['on', 300], ['racks', 600], ['pull', 2400], ['up', 2700]].map(([text, startMs]) => ({ text, startMs, endMs: startMs + 250 }));
+  assert.deepEqual(pack.sungLines(words), [{ text: 'racks on racks', startMs: 0, endMs: 850 }, { text: 'pull up', startMs: 2400, endMs: 2950 }]);
 });
 
 test('a full reel makes room for a pinned clip without losing its opening picture', () => {

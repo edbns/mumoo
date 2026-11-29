@@ -38,7 +38,9 @@ import {
 } from './treatment-deal';
 import { presetAt, presetTitle, takeAt, type PresetId } from './edit-presets';
 import { REEL_STILLS } from './pack-director';
-import { lyricPins, type LyricPin } from './lyric-match';
+import { lyricPins, type LyricLine, type LyricPin } from './lyric-match';
+import { phrasesFor } from './lyric-motion';
+import type { LyricCue } from './composition';
 
 
 /** One of our approved photo with a Shaders Pro image effect baked on it (punch-plates/effects), as measured when it was baked. */
@@ -617,6 +619,11 @@ export function reeled(slot: CreativesPackSlot, pool: readonly LibraryPicture[],
   return directed;
 }
 
+/** The song's words (timed one by one) as the lines they are sung in. */
+export const sungLines = (cues: readonly LyricCue[]): LyricLine[] => phrasesFor(cues).map(phrase => ({
+  text: phrase.words.map(word => word.text).join(' '), startMs: phrase.startMs, endMs: phrase.words.at(-1)!.endMs,
+}));
+
 /** The card's reel holding `pins`' clips: one missing from it takes the place of the last picture no pin holds (never the opening one). */
 export function withPins(slot: CreativesPackSlot, pins: readonly LyricPin[]): CreativesPackSlot {
   if (!slot.reelIds || !pins.length) return slot;
@@ -718,7 +725,7 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   const ordered = row === 'window'
     ? learned.map((slot, index) => ({ ...slot, layout: { ...slot.layout, seed: (slot.layout.seed & ~1) | ((index + turn.at) & 1) } }))
     : learned;
-  const lines = profile.approvedLyrics?.cues ?? [];
+  const lines = sungLines(profile.approvedLyrics?.cues ?? profile.heardLyrics?.cues ?? []);
   // When the word fits: a line that names what a clip of the crate shows holds that clip, from either board of a shared crate.
   const crateClips = reel.length >= 2 && lines.length ? [...new Map(footage().flat().filter(isClip).map(item => [item.id, item])).values()] : [];
   const edited = reel.length < 2 ? ordered : ordered.map((slot, index) => {

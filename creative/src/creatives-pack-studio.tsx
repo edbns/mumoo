@@ -46,7 +46,7 @@ function impactMusic(profile: CreativeProfileV1): ImpactMusic | null {
   const data = profile.musicAnalysis.result;
   const downbeatsMs = data.rhythm.downbeatsMs.slice(0, 200);
   const clipMs = profile.clip.durationMs;
-  const accentsMs = songAccents(data.temporalV1?.segments ?? [], profile.approvedLyrics?.cues ?? [], downbeatsMs, clipMs).slice(0, 60);
+  const accentsMs = songAccents(data.temporalV1?.segments ?? [], profile.approvedLyrics?.cues ?? profile.heardLyrics?.cues ?? [], downbeatsMs, clipMs).slice(0, 60);
   const intent = deriveMusicIntent(data);
   const pace = intent?.treatmentHint;
   const beatsMs = data.rhythm.beatsMs.slice(0, 500);
@@ -106,7 +106,8 @@ function packOpts(
   picture?: Picture,
 ): PackRendererOpts {
   const drawn = picture ?? (slot.plateId ? { plateId: slot.plateId } : slot.effectId ? { effectId: slot.effectId } : {});
-  const reelPins = lyrics && 'reel' in drawn && drawn.reel ? (slot.reelPins ?? []).flatMap(({ atMs, endMs, id }) => {
+  // The words are always read and matched to the footage; lyrics off (or a song marked instrumental) only means none is drawn.
+  const reelPins = 'reel' in drawn && drawn.reel ? (slot.reelPins ?? []).flatMap(({ atMs, endMs, id }) => {
     const asset = drawn.reel!.findIndex(source => source.id === id);
     return asset >= 0 ? [{ atMs, endMs, asset }] : [];
   }) : [];
@@ -131,8 +132,7 @@ function packOpts(
     ...(slot.treatment === 'screenshot' ? { clock: clockNow() } : {}),
     ...(slot.preset && !('effectId' in drawn) && !('plateId' in drawn) ? { preset: slot.preset, presetTake: slot.presetTake } : {}),
     ...(slot.cutSeed != null ? { cutSeed: slot.cutSeed } : {}),
-    // With lyrics off nothing about the words is used or sent anywhere, not even what they mean.
-    ...(slot.grade && lyrics ? { grade: slot.grade } : {}),
+    ...(slot.grade ? { grade: slot.grade } : {}),
     cues: lyrics ? composition.cues : [],
     ...(reelPins.length ? { reelPins } : {}),
     music,
