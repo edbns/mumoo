@@ -51,12 +51,23 @@ const STEADY_DRIVE = 0.55;
 /** How much longer a preset's cuts hold on a slow song, and on one between slow and steady. */
 const SLOW_STRETCH = 1.8;
 const EASY_STRETCH = 1.3;
+/**
+ * From this drive up the music speeds the cutting whatever the genre's preset (the owner's call of 29 Nov 2026: a house track that is
+ * really tech and Afro house at 0.89 was cut every two to four beats like a warm groove): its holds shorten, down to half at `DRIVEN`.
+ */
+export const DRIVING = 0.6;
+const DRIVEN = 0.9;
+const DRIVEN_STRETCH = 0.5;
+/** The hard parts of a song driving at least this hard cut on every beat (`DRIVING_FAST`), under a preset that has no fast way of its own. */
+const HARD_DRIVE = 0.75;
+const DRIVING_FAST: PresetRhythm = { on: 'beats', every: 1, minMs: 450, maxMs: 800 };
 
-/** How a song's drive bends a preset's cutting: how much longer its cuts hold, how hard its loudest parts count, and whether it may cut fast. */
+/** How a song's drive bends a preset's cutting: how much longer (or, driving, shorter) its cuts hold, how hard its loudest parts count, and whether it may cut fast. */
 export function driveBend(drive: number | undefined) {
   if (drive === undefined || !Number.isFinite(drive)) return { stretch: 1, hardness: 1, fast: true, ramp: true };
+  const driving = Math.min(1, Math.max(0, (drive - DRIVING) / (DRIVEN - DRIVING)));
   return {
-    stretch: drive < SLOW_DRIVE ? SLOW_STRETCH : drive < STEADY_DRIVE ? EASY_STRETCH : 1,
+    stretch: drive < SLOW_DRIVE ? SLOW_STRETCH : drive < STEADY_DRIVE ? EASY_STRETCH : 1 - (1 - DRIVEN_STRETCH) * driving,
     // A soft song's loudest bar is loud only next to the rest of it: it never counts as hard.
     hardness: Math.min(1, 0.35 + (0.65 * drive) / STEADY_DRIVE),
     fast: drive >= STEADY_DRIVE,
@@ -228,15 +239,17 @@ function presetCutTimes(music: DirectorMusic | null, rhythm: PresetRhythm, seed:
     const at = times[times.length - 1];
     const here = level(at, at + 1500);
     const afterDrop = drops.some(drop => at >= drop - 50);
-    const fast = rhythm.fast && bend.fast && (rhythm.fastAfterDrop ? (drops.length ? afterDrop : here >= HIGH) : here >= HIGH || (afterDrop && here >= LOW));
-    const chosen = fast ? rhythm.fast! : rhythm;
+    const fastWay = rhythm.fast ?? (music?.drive !== undefined && music.drive >= HARD_DRIVE ? DRIVING_FAST : undefined);
+    const fast = fastWay && bend.fast && (rhythm.fastAfterDrop ? (drops.length ? afterDrop : here >= HIGH) : here >= HIGH || (afterDrop && here >= LOW));
+    const chosen = fast ? fastWay! : rhythm;
     // A slow song holds longer, up to the longest cut, but never shorter than the take itself holds (an acoustic take's long holds).
-    const stretched = (ms: number, cap: number) => (bend.stretch > 1 ? Math.max(ms, Math.min(cap, ms * bend.stretch)) : ms * bend.stretch);
-    const way = bend.stretch === 1 ? chosen : {
+    const stretched = (ms: number, cap: number) => (bend.stretch > 1 ? Math.max(ms, Math.min(cap, ms * bend.stretch)) : Math.max(MIN_CUT_MS, ms * bend.stretch));
+    // A fast way is already as quick as its cuts go: a driving song shortens only the steady holds.
+    const way = bend.stretch === 1 || (fast && bend.stretch < 1) ? chosen : {
       ...chosen,
       minMs: stretched(chosen.minMs, MAX_CUT_MS),
       maxMs: stretched(chosen.maxMs, MAX_CUT_MS * 1.25),
-      ...(chosen.every === undefined ? {} : { every: typeof chosen.every === 'number' ? Math.round(chosen.every * bend.stretch) : [Math.round(chosen.every[0] * bend.stretch), Math.round(chosen.every[1] * bend.stretch)] as const }),
+      ...(chosen.every === undefined ? {} : { every: typeof chosen.every === 'number' ? Math.max(1, Math.round(chosen.every * bend.stretch)) : [Math.max(1, Math.round(chosen.every[0] * bend.stretch)), Math.max(1, Math.round(chosen.every[1] * bend.stretch))] as const }),
     };
     const low = at + way.minMs;
     const high = at + way.maxMs;

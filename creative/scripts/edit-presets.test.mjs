@@ -246,7 +246,12 @@ test('the song\'s drive sets the pace: a slowed song holds longer and never snap
     assert.ok(mean(slowed) > mean(driving) * 1.3, `${id}: ${mean(slowed)} vs ${mean(driving)}`);
     assert.ok(slowed.every((length, i) => length >= 700 || slow[i + 1].atMs === DROP), `${id}: ${slowed}`);
   }
-  assert.deepEqual(plan('strobe', 3, { ...MUSIC, drive: 0.8 }), plan('strobe'), 'a driving song cuts as the preset says');
+  assert.deepEqual(plan('strobe', 3, { ...MUSIC, drive: 0.58 }), plan('strobe'), 'a steady song cuts as the preset says');
+  for (const id of ['kodak', 'afterhours', 'golden', 'super8']) {
+    const steady = mean(lengths(plan(id, 3, { ...MUSIC, drive: 0.58 })));
+    const driven = mean(lengths(plan(id, 3, { ...MUSIC, drive: 0.89 })));
+    assert.ok(driven < steady * 0.75, `${id}: a driving song (a house track that is really tech house) cuts faster whatever its genre's preset, ${driven} vs ${steady}`);
+  }
   for (const id of ['strobe', 'y2k', 'baile']) assert.ok(plan(id, 3, { ...MUSIC, drive: 0.25 }).every(segment => !segment.ramp), `${id}: no ramp on a slow song`);
   assert.deepEqual(director.driveBend(undefined), { stretch: 1, hardness: 1, fast: true, ramp: true });
   assert.ok(director.driveBend(0.2).hardness < 0.7, 'a soft song\'s loud part is not hard');
