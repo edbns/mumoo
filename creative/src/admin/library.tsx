@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { CheckIcon, EyeOffIcon, FilmIcon, ImageIcon, PlayIcon, Trash2Icon, UploadIcon, XIcon } from '@/components/icons';
+import { CheckIcon, DownloadIcon, EyeOffIcon, FilmIcon, ImageIcon, PlayIcon, Trash2Icon, UploadIcon, XIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { GENRES } from '../genres';
@@ -618,8 +618,9 @@ function Boards({ items, chosen, onChoose }: { items: readonly LibraryItem[]; ch
         const ready = usable(board.id);
         const filed = items.filter(item => item.boards.includes(board.id)).length;
         const could = items.filter(item => item.also.includes(board.id)).length;
-        return <button key={board.id} type="button" aria-pressed={chosen === board.id} onClick={() => onChoose(chosen === board.id ? NO_BOARD : board.id)}
-          className={`flex flex-col gap-1 rounded-[var(--radius-control)] p-3 text-left outline-ring transition-colors focus-visible:outline-2 ${chosen === board.id ? 'bg-foreground text-background' : 'bg-muted hover:bg-secondary'}`}>
+        return <div key={board.id} className="flex flex-col gap-1">
+          <button type="button" aria-pressed={chosen === board.id} onClick={() => onChoose(chosen === board.id ? NO_BOARD : board.id)}
+          className={`flex flex-1 flex-col gap-1 rounded-[var(--radius-control)] p-3 text-left outline-ring transition-colors focus-visible:outline-2 ${chosen === board.id ? 'bg-foreground text-background' : 'bg-muted hover:bg-secondary'}`}>
           <span className="flex items-center justify-between gap-2 text-sm font-medium">{board.name}
             {board.apart
               ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-800">Kept apart · {ready}</span>
@@ -630,10 +631,78 @@ function Boards({ items, chosen, onChoose }: { items: readonly LibraryItem[]; ch
           <BoardGenres board={board} className={chosen === board.id ? 'text-background' : 'text-foreground'} />
           {filed > ready && <span className={`text-xs ${chosen === board.id ? 'text-background/80' : 'text-muted-foreground'}`}>{filed - ready} more waiting, hidden or preparing</span>}
           {could > 0 && <span className={`text-xs font-medium ${chosen === board.id ? 'text-background' : 'text-foreground'}`}>+{could} from other boards would fit</span>}
-        </button>;
+          </button>
+          {filed > 0 && <BoardDownload board={board} />}
+        </div>;
       })}
     </div>
   </section>;
+}
+
+/** A board's zip is built in the browser's memory, so it is offered while it fits comfortably. */
+const BOARD_ZIP_LIMIT = 1_500_000_000;
+const FETCHES_AT_ONCE = 6;
+const EXTENSION: Record<string, string> = { 'image/jpeg': 'jpg', 'image/gif': 'gif', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
+
+/**
+ * Everything filed on one board, as one zip, to look it over in one go: photos as they were uploaded, videos and GIFs as the light copy
+ * the cards play (the upload itself while one is still preparing). Each file is named by its status, its first tag and the start of its
+ * id, and `items.csv` lists them all, so a mistake found in the folder is easy to find here. Fresh links are asked for first.
+ */
+function BoardDownload({ board }: { board: (typeof BOARDS)[number] }) {
+  const [progress, setProgress] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  async function download() {
+    setError('');
+    setProgress('Getting the files ready');
+    try {
+      const { items } = await loadLibrary();
+      const filed = items.filter(item => item.boards.includes(board.id));
+      const files = filed.map((item, index) => {
+        const light = item.kind !== 'photo' && item.preview;
+        const extension = light ? 'mp4' : EXTENSION[item.contentType] ?? 'bin';
+        const label = (item.tags[0] ?? item.kind).replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+        return { item, link: light || item.url, name: `${String(index + 1).padStart(3, '0')}-${item.status}-${label}-${item.id.slice(0, 8)}.${extension}` };
+      });
+      if (files.reduce((sum, file) => sum + (file.link === file.item.url ? file.item.bytes : 3_000_000), 0) > BOARD_ZIP_LIMIT) {
+        throw new Error('This board is too big to zip in one go.');
+      }
+      const zipped: Record<string, Uint8Array> = {};
+      let done = 0;
+      let next = 0;
+      const worker = async () => {
+        while (next < files.length) {
+          const file = files[next++];
+          const response = await fetch(file.link);
+          if (!response.ok) throw new Error(`Couldn’t read ${file.name}.`);
+          zipped[file.name] = new Uint8Array(await response.arrayBuffer());
+          setProgress(`Zipping ${++done} of ${files.length}`);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(FETCHES_AT_ONCE, files.length) }, worker));
+      const cell = (text: string) => `"${text.replace(/"/g, '""')}"`;
+      zipped['items.csv'] = new TextEncoder().encode([
+        'file,id,status,kind,tags,boards,note',
+        ...files.map(({ item, name }) => [name, item.id, item.status, item.kind, item.tags.join(' '), item.boards.join(' '), item.note ?? ''].map(cell).join(',')),
+      ].join('\n'));
+      const { zipSync } = await import('fflate');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([zipSync(zipped, { level: 0 }) as BlobPart], { type: 'application/zip' }));
+      link.download = `mumoo-${board.id}.zip`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : 'Couldn’t make the zip. Try again.');
+    } finally {
+      setProgress(null);
+    }
+  }
+  return <div className="flex flex-col gap-1">
+    <Button variant="secondary" size="sm" disabled={progress !== null} onClick={() => void download()}>
+      <DownloadIcon className="size-4" aria-hidden="true" /> {progress ?? 'Download board'}
+    </Button>
+    {error && <span role="alert" className="text-xs text-destructive">{error}</span>}
+  </div>;
 }
 
 /** The songs a board serves (the genre map in `boards.ts`): the brain sends songs of these genres to it. */
