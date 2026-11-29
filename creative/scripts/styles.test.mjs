@@ -8,7 +8,6 @@ import { createServer } from 'vite';
 const styles = JSON.parse(readFileSync(new URL('../src/styles.json', import.meta.url), 'utf8'));
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
 const { GENRES, styleKey } = await server.ssrLoadModule('/src/genres.ts');
-const { BY_STYLE } = await server.ssrLoadModule('/src/genre-guide.ts');
 const { searchStyles, searchStyleFamilies } = await server.ssrLoadModule('/src/style-search.ts');
 const { familyOf, isSkullStyle } = await server.ssrLoadModule('/src/style-families.ts');
 await server.close();
@@ -65,10 +64,6 @@ test('the styles people make now land where their looks are', () => {
     assert.ok(style, `${name} is in the directory`);
     assert.deepEqual([style.genre, style.subGenre], [genre, subGenre], name);
   }
-});
-
-test('every style given its own looks is a style of the directory, by its own name', () => {
-  for (const name of Object.keys(BY_STYLE)) assert.ok(styles.some(style => style.name === name), name);
 });
 
 test('the search box finds a style in what creators type: mixes, a kind before the style, words it has no name for', () => {

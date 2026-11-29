@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { APART_BOARDS, BOARDS as SERVER_BOARDS } from '../netlify/lib/boards.mjs';
-import { ATTITUDES } from '../netlify/lib/library.mjs';
 import { validFeedback } from '../netlify/lib/feedback.mjs';
 
 async function load() {
@@ -15,8 +14,8 @@ async function load() {
   return { server, boards, genres, themes, pack };
 }
 
-test('every board names only styles, sub-genres, genres, themes and moods the brain knows, and the server knows every board', async () => {
-  const { server, boards, genres, themes } = await load();
+test('every board names only styles, sub-genres and genres the brain knows, and the server knows every board', async () => {
+  const { server, boards, genres } = await load();
   try {
     const styles = new Set(JSON.parse(readFileSync(new URL('../src/styles.json', import.meta.url), 'utf8')).map(style => style.name));
     const subGenres = new Set(genres.GENRES.flatMap(group => group.subGenres));
@@ -25,44 +24,51 @@ test('every board names only styles, sub-genres, genres, themes and moods the br
       for (const style of board.styles) assert.ok(styles.has(style), `${board.name}: no style named "${style}"`);
       for (const sub of board.subGenres) assert.ok(subGenres.has(sub), `${board.name}: no sub-genre "${sub}"`);
       for (const genre of board.genres) assert.ok(genreNames.has(genre), `${board.name}: no genre "${genre}"`);
-      for (const theme of board.themes) assert.ok(themes.THEMES.includes(theme), `${board.name}: no theme "${theme}"`);
-      for (const mood of board.moods) assert.ok(ATTITUDES.includes(mood), `${board.name}: no mood "${mood}"`);
     }
     assert.deepEqual(SERVER_BOARDS, boards.BOARD_IDS);
     assert.equal(new Set(boards.BOARD_IDS).size, boards.BOARD_IDS.length, 'ids are unique');
   } finally { await server.close(); }
 });
 
-test('the style chooses the board first, and the words choose between the boards of one style', async () => {
+test('the sound alone chooses the board: the style first, then where the song sits; what the words are about or feel never moves it', async () => {
   const { server, boards } = await load();
   try {
     const best = wanted => [...boards.BOARDS].sort((a, b) => boards.boardFit(b, wanted) - boards.boardFit(a, wanted))[0].id;
-    const house = { genre: 'Electronic & Dance (EDM)', subGenre: 'House', attitude: 'fun' };
+    const house = { genre: 'Electronic & Dance (EDM)', subGenre: 'House' };
     const dealt = wanted => boards.songBoards(wanted, boards.BOARDS.flatMap(board => filed(board.id, board.id, 8)), 'song')[0].id;
     assert.equal(dealt({ ...house, style: 'Amapiano' }), 'sunset-coast', 'Amapiano shares House with house music, not its board');
     assert.equal(best({ ...house, style: 'house music' }), 'rave-warehouse');
-    const afrobeats = { genre: 'Reggae & Dancehall', subGenre: 'Dancehall / Afrobeats', style: 'Afrobeats' };
-    assert.equal(dealt({ ...afrobeats, attitude: 'fun', themes: ['party'] }), 'sunset-coast', 'an afrobeats party song is Sunset & Coast\'s too');
-    assert.equal(best({ ...afrobeats, attitude: 'love', themes: ['romance'] }), 'sunset-coast', 'an afrobeats love song');
-    assert.equal(best({ genre: '', subGenre: '', attitude: 'sad', themes: ['heartbreak'] }), 'night-neon', 'no genre: the words alone');
-    assert.equal(best({ genre: 'Gospel & Christian', subGenre: 'Gospel', attitude: 'spiritual' }), 'horizon-soul');
+    assert.equal(best({ genre: 'Gospel & Christian', subGenre: 'Gospel' }), 'horizon-soul');
+    assert.equal(dealt({ genre: 'Electronic & Dance (EDM)', subGenre: 'Afro House' }), 'sunset-coast', 'Afro house with no style picked');
+    assert.equal(dealt({ genre: 'Electronic & Dance (EDM)', subGenre: 'Deep House' }), 'sunset-coast', 'deep house with no style picked');
+    assert.equal(best({ genre: 'Reggae & Dancehall', subGenre: 'General Reggae', style: 'reggae' }), 'sunset-coast');
+    assert.equal(best({ genre: 'Rock', subGenre: 'General Rock', style: 'rock music' }), 'live-raw');
+    assert.equal(best({ genre: 'Pop', subGenre: 'General Pop', style: 'pop music' }), 'pop-studio');
+    const songs = [
+      { genre: 'Reggae & Dancehall', subGenre: 'Dancehall / Afrobeats', style: 'dancehall' },
+      { genre: 'Hip-Hop & Rap', subGenre: 'Trap', style: 'trap music' },
+      { genre: 'Pop', subGenre: 'General Pop', style: 'pop music' },
+      { genre: 'Jazz, Soul & Blues', subGenre: 'Smooth Jazz / Soul', style: 'contemporary R&B' },
+    ];
+    const words = [{ attitude: 'love', moods: ['flirty'], themes: ['romance', 'seduction'] }, { attitude: 'sad', themes: ['heartbreak', 'city'] }, { attitude: 'confident', themes: ['money', 'cars'] }];
+    for (const song of songs) for (const said of words) {
+      for (const board of boards.BOARDS) assert.equal(boards.boardFit(board, { ...song, ...said }), boards.boardFit(board, song), `${song.style}, ${said.attitude}: ${board.name}`);
+    }
+    assert.ok(boards.BOARDS.every(board => boards.boardFit(board, { genre: '', subGenre: '', attitude: 'sad', themes: ['heartbreak'] }) === 0), 'no genre: no board fits better than another');
   } finally { await server.close(); }
 });
 
-test('the admin\'s genre map routes too: its genres always, its "when the words fit" genres only when they do', async () => {
+test('the admin\'s genre map routes too: a song whose names name one of a board\'s genres fits it', async () => {
   const { server, boards } = await load();
   try {
     const board = id => boards.BOARDS.find(entry => entry.id === id);
-    const fit = (id, wanted) => boards.boardFit(board(id), { genre: '', subGenre: '', attitude: null, ...wanted });
-    for (const entry of boards.BOARDS.filter(one => !one.apart)) assert.ok(entry.primary.length && entry.secondary.length, `${entry.name} shows its genres`);
+    const fit = (id, wanted) => boards.boardFit(board(id), { genre: '', subGenre: '', ...wanted });
+    for (const entry of boards.BOARDS.filter(one => !one.apart)) assert.ok(entry.primary.length, `${entry.name} shows its genres`);
     const rnb = { genre: 'Jazz, Soul & Blues', subGenre: 'Smooth Jazz / Soul', style: 'contemporary R&B' };
     assert.equal(fit('night-neon', rnb) - fit('night-neon', { ...rnb, style: 'soul' }), 4 + 2, 'contemporary R&B is one of Night Drive, Neon & Lo-Fi\'s styles and on its map');
-    const pop = { genre: 'Pop', subGenre: 'General Pop', style: 'pop music' };
-    assert.equal(fit('sunset-coast', pop), 0, 'pop is only on Sunset & Coast when the words fit');
-    assert.equal(fit('sunset-coast', { ...pop, attitude: 'happy', themes: ['summer'] }), 3, 'a happy summer pop song: its words, and pop counts');
+    assert.equal(fit('sunset-coast', { genre: 'Pop', subGenre: 'General Pop', style: 'pop music' }), 0, 'pop is not Sunset & Coast\'s, whatever the words say');
     assert.equal(fit('rave-warehouse', { genre: 'Electronic & Dance (EDM)', subGenre: 'Trance' }), 1 + 2, 'EDM, named in the genre\'s own name');
-    assert.equal(fit('luxury-flex', { genre: 'Pop', subGenre: 'K-Pop / J-Pop', style: 'K-pop', attitude: 'confident', themes: ['fame'] }), 2 + 1,
-      'K-pop is not "pop": only Luxury & Flex\'s words count');
+    assert.equal(fit('luxury-flex', { genre: 'Pop', subGenre: 'K-Pop / J-Pop', style: 'K-pop' }), 0, 'K-pop is not "pop" of another board');
   } finally { await server.close(); }
 });
 
@@ -127,7 +133,7 @@ test('every phonk is dealt from Block Party alone, whatever else it fits; the bo
   } finally { await server.close(); }
 });
 
-test('Afrobeats and Amapiano are dealt from Sunset & Coast alone; dancehall filed under Dancehall / Afrobeats stays on Block Party', async () => {
+test('Afrobeats, Amapiano, Afro house and deep house are dealt from Sunset & Coast alone; dancehall filed under Dancehall / Afrobeats stays on Block Party', async () => {
   const { server, boards } = await load();
   try {
     const items = boards.BOARDS.flatMap(board => filed(board.id[0] + board.id.at(-1), board.id, 8));
@@ -137,7 +143,7 @@ test('Afrobeats and Amapiano are dealt from Sunset & Coast alone; dancehall file
     assert.deepEqual(only({ genre: 'Electronic & Dance (EDM)', subGenre: 'House', style: 'Amapiano', attitude: 'confident', themes: ['money'] }), ['sunset-coast']);
     assert.equal(only({ genre: 'Reggae & Dancehall', subGenre: 'Dancehall / Afrobeats', style: 'dancehall', attitude: 'fun' })[0], 'block-party');
     for (const board of boards.BOARDS.filter(one => one.id !== 'sunset-coast')) {
-      assert.ok(![...board.styles, ...board.primary, ...board.secondary].some(name => /afrobeat|amapiano/i.test(name)), board.name);
+      assert.ok(![...board.styles, ...board.primary].some(name => /afrobeat|amapiano/i.test(name)), board.name);
     }
   } finally { await server.close(); }
 });

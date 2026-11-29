@@ -63,7 +63,7 @@ test('colours fit a genre by its swatches, light and vividness, and only lift a 
     const speck = read([{ hex: '#333333', share: 0.97 }, { hex: '#ff2d95', share: 0.03 }]);
     assert.ok(pick.colourFit(speck, synthwave) < fitNeon - 0.3, 'a speck of the right colour is not the picture\'s colour');
 
-    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'House', colours: guide.coloursFor('Electronic & Dance (EDM)', 'House') };
+    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'House', themes: ['nightlife'], colours: guide.coloursFor('Electronic & Dance (EDM)', 'House') };
     const item = (id, over) => ({ id, kind: 'photo', attitudes: [], tags: [], genre: null, subGenre: null, url: `https://x/${id}`, ...over });
     const club = read([{ hex: '#1a237e', share: 0.5 }, { hex: '#9c27ff', share: 0.3 }, { hex: '#ffb300', share: 0.2 }]);
     const dull = { palette: [{ hex: '#d8d4cc', share: 1 }], lightness: 0.8, saturation: 0.05, contrast: 0.1 };

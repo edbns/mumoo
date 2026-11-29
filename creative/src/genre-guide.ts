@@ -1,12 +1,12 @@
-import { familyOf, findGenre, findSubGenre, styleKey } from './genres';
+import { familyOf, findGenre, findSubGenre } from './genres';
 
 /**
  * What the genre guidance says a genre looks like, as far as the brain can use it. Written from the guidance the owner
  * gave on 10 Nov 2026 and checked against the web (BPM charts from Ableton, Sonic Secrets, MusicVivo, Detect BPM,
  * GenreMatch; synthwave and vaporwave from the Aesthetics Wiki, PremiumBeat, Producer Hive).
  *
- * USED: the themes. They are tags from one short shared vocabulary (`THEME_TAGS`), so an item the admin tagged with one
- * of a genre's themes is preferred for songs of that genre (see `libraryFit`). The admin page suggests them too.
+ * USED: the themes, only as tags the admin page suggests when filing (`THEME_TAGS`). They no longer pull a song's picks: inside the
+ * board its sound picked, the mix plays freely and only the lyrics' themes lead (`library-pick.ts`, the owner's call of 29 Nov 2026).
  * USED: the colours (`coloursFor`). Each library picture's colours are measured (`netlify/lib/colours.mjs`), and a picture that shows
  * what the song wants is a little preferred when it also carries the genre's colours (`colourFit` in `library-pick.ts`).
  *
@@ -89,63 +89,6 @@ const BY_GENRE: Record<string, readonly string[]> = {
   'Reggae & Dancehall': ['tropical', 'nature', 'street', 'crowd'],
   'Experimental & Avant-Garde': ['glitch', 'abstract', 'architecture', 'surreal'],
 };
-
-const afrobeats = ['dancers', 'colorful outfits', 'street party', 'beach', 'palm trees'];
-const rnb = ['candlelight', 'bedroom', 'couple', 'city night', 'silk'];
-
-/**
- * By style, as the creator picked it in the song step (`style-search.ts`): what its videos are known for, preferred on top
- * of its sub-genre's themes. Free words, matched against the admin's tags; a style left out has only its sub-genre's.
- * Written for the tags the admin will add, not only those there now. A look that is a song theme ("romance", "money")
- * counts every tag that pictures it (couple, kiss, romantic...). Keyed by the style's own name in `styles.json`
- * ("trap music", not "Trap"), so every name it is found by gets them. Given by the owner on 13 Nov 2026.
- */
-export const BY_STYLE: Readonly<Record<string, readonly string[]>> = {
-  'Afrobeats': afrobeats,
-  'Afrobeat': afrobeats,
-  'Amapiano': ['township streets', 'dancers', 'sunglasses', 'bucket hats', 'cars'],
-  'Afro house': ['twerking', 'african dance', 'africa', 'sunset', 'bonfire'],
-  'gqom': ['dark club', 'strobe lights', 'street dance', 'hoodies', 'crowd'],
-  'dancehall': ['street party', 'dancing crowd', 'palm trees', 'gold chains', 'nightlife'],
-  'reggae': ['beach', 'palm trees', 'dreadlocks', 'sunset', 'bonfire'],
-  'reggaeton': ['sports cars', 'neon lights', 'club', 'dancers', 'beach'],
-  'Brazilian funk': ['favela', 'street party', 'dancers', 'motorcycles', 'sunglasses'],
-  'Latin trap': ['luxury cars', 'gold chains', 'neon lights', 'mansion', 'money'],
-  'salsa': ['couple dancing', 'nightclub', 'dresses', 'suits', 'city night'],
-  'bachata': ['couple dancing', 'beach', 'sunset', 'romance', 'evening wear'],
-  'trap music': ['luxury cars', 'gold chains', 'money', 'smoke', 'hoodies'],
-  'drill': ['hoodies', 'ski masks', 'city street', 'night', 'sports cars'],
-  'UK drill': ['London street', 'hoodies', 'puffer jackets', 'night', 'subway'],
-  'phonk': ['drifting cars', 'night street', 'neon lights', 'smoke', 'retro car'],
-  'hip-hop': ['luxury cars', 'gold chains', 'street', 'sneakers', 'crowd'],
-  'boom bap': ['brick wall', 'graffiti', 'hoodies', 'headphones', 'city street'],
-  'lo-fi music': ['bedroom', 'desk', 'rain', 'window', 'headphones'],
-  'rhythm and blues': rnb,
-  'contemporary R&B': rnb,
-  'British rhythm and blues': rnb,
-  'pop music': ['bright colors', 'dancers', 'stage lights', 'confetti', 'fashion'],
-  'K-pop': ['synchronized dance', 'neon lights', 'colorful outfits', 'stage', 'futuristic'],
-  'slap house': ['sports cars', 'nightlife', 'pool party', 'sunglasses', 'neon lights'],
-  'tech house': ['DJ booth', 'club crowd', 'laser lights', 'sunglasses', 'dancing'],
-  'deep house': ['sunset', 'beach club', 'ocean', 'rooftop', 'silhouettes'],
-  'techno': ['dark warehouse', 'strobe lights', 'black clothes', 'laser lights', 'crowd'],
-  'drum and bass': ['rave crowd', 'laser lights', 'smoke', 'street', 'night'],
-  'dubstep': ['festival stage', 'laser lights', 'smoke', 'crowd', 'neon'],
-  'synthwave': ['neon grid', 'retro car', 'sunset', 'palm trees', 'city night'],
-  'rock music': ['electric guitar', 'stage', 'leather jacket', 'crowd', 'smoke'],
-  'metal music': ['electric guitar', 'black clothes', 'stage fire', 'long hair', 'crowd'],
-  'punk music': ['leather jacket', 'skatepark', 'graffiti', 'crowd', 'boots'],
-  'country music': ['pickup truck', 'dirt road', 'cowboy hat', 'boots', 'barn'],
-  'jazz': ['saxophone', 'suit', 'dim lights', 'piano', 'lounge'],
-  'gospel music': ['choir', 'church', 'clapping hands', 'suits', 'dresses'],
-  'contemporary worship music': ['stage lights', 'raised hands', 'crowd', 'church', 'acoustic guitar'],
-};
-const BY_STYLE_KEY = new Map(Object.entries(BY_STYLE).map(([style, looks]) => [styleKey(style), looks]));
-
-/** The looks a style (its own name in `styles.json`) is known for (`BY_STYLE`), none for a style without its own. */
-export function styleLooksFor(style: string | undefined): readonly string[] {
-  return (style && BY_STYLE_KEY.get(styleKey(style))) || [];
-}
 
 /** The themes of a song's genre and sub-genre (as typed or kept, in any case): the sub-genre's own, else its genre's, else none. */
 export function themesFor(genre: string, subGenre: string): readonly string[] {

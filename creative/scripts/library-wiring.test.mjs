@@ -35,10 +35,10 @@ function profile(genre = 'Pop', subGenre, attitude = 'love', sha = 'b'.repeat(64
   };
 }
 
-test('a picture fits by what its tags show, never by a mood of its own: a confident House song wants the cars and the club', async () => {
+test('a picture fits by what its tags show of what the words are about, never by a mood, a genre or a mood of its own', async () => {
   const { server, pick } = await load();
   try {
-    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'House' };
+    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'House', themes: ['cars'] };
     const items = [
       item('car', { attitudes: [], tags: ['car', 'luxury'] }),
       item('club', { attitudes: [], tags: ['club', 'girls'] }),
@@ -46,44 +46,31 @@ test('a picture fits by what its tags show, never by a mood of its own: a confid
       item('plain', { attitudes: [], tags: [] }),
     ];
     const fit = id => pick.libraryFit(items.find(entry => entry.id === id), wanted);
-    assert.ok(fit('car') > 0 && fit('club') > 0, 'money and cars for the feeling, the club for the genre');
+    assert.ok(fit('car') > 0, 'the words are about cars');
+    assert.equal(fit('club'), 0, 'House asks for no club, a confident song for no money');
     assert.equal(fit('beach'), 0);
-    assert.equal(fit('plain'), 0);
     assert.equal(pick.libraryFit(item('sad-car', { attitudes: ['sad'], tags: ['car', 'luxury'] }), wanted), fit('car'), 'a mood written on an older item is not read');
-    assert.deepEqual(new Set(ids(pick.pickLibrary(items, wanted, 's', 0, 2))), new Set(['car', 'club']), 'with enough that show something wanted, only they are dealt');
-    assert.deepEqual(ids(pick.pickLibrary(items, wanted, 's', 0, 4)).slice(2).sort(), ['beach', 'plain'], 'the others only fill a short hand');
+    assert.equal(ids(pick.pickLibrary(items, wanted, 's', 0, 4))[0], 'car', 'what the words are about leads');
     const nothing = { attitude: null, genre: 'Nope', subGenre: '' };
     assert.deepEqual(ids(pick.pickLibrary(items, nothing, 's', 0, 4)).sort(), ['beach', 'car', 'club', 'plain'], 'a song the brain knows nothing about takes anything');
   } finally { await server.close(); }
 });
-
-test('a style adds what it is known for to its sub-genre\'s looks: Afro house wants african dance, plain House does not', async () => {
+test('no style, sub-genre or feeling stands for a list of things to see: with words about nothing, the board\'s mix plays freely', async () => {
   const { server, pick } = await load();
   try {
-    const house = { attitude: null, genre: 'Electronic & Dance (EDM)', subGenre: 'Afro House' };
-    const afro = { ...house, style: 'afro HOUSE' };
-    const africa = item('africa', { tags: ['Africa'] });
-    const twerk = item('twerk', { tags: ['twerking'] });
-    const dance = item('dance', { tags: ['African dances'] });
-    const sunset = item('sunset', { tags: ['sunset'] });
-    const african = item('african', { tags: ['african'] });
-    assert.equal(pick.libraryFit(africa, house), 0, 'the sub-genre alone does not ask for it');
-    assert.ok(pick.libraryFit(africa, afro) > 0 && pick.libraryFit(twerk, afro) > 0, 'the style does, in any case');
-    assert.ok(pick.libraryFit(dance, afro) > pick.libraryFit(dance, house), 'african dance, also in the plural, on top of the sub-genre\'s dancing');
-    assert.equal(pick.libraryFit(african, afro), 0, 'two words are matched together, not one of them');
-    assert.equal(pick.libraryFit(sunset, afro), pick.libraryFit(sunset, house), 'the sub-genre\'s own looks still count');
-    assert.equal(pick.libraryFit(africa, { ...house, style: 'Afro tech' }), 0, 'a style without its own looks has only the sub-genre\'s');
-    const amapiano = { attitude: null, genre: 'Electronic & Dance (EDM)', subGenre: 'House', style: 'Amapiano' };
-    for (const tag of ['dance', 'Dancing', 'dancer']) assert.ok(pick.libraryFit(item(tag, { tags: [tag] }), amapiano) > 0, `${tag} is a form of dancers`);
-    assert.ok(pick.libraryFit(item('glasses', { tags: ['Sunglasses'] }), amapiano) > 0);
-    const dancehall = { attitude: null, genre: 'Reggae & Dancehall', subGenre: 'Dancehall / Afrobeats', style: 'dancehall' };
-    assert.ok(pick.libraryFit(item('night', { tags: ['night life'] }), dancehall) > 0, 'nightlife, written as two words');
-    assert.equal(pick.libraryFit(item('ring', { tags: ['ring'] }), { ...dancehall, style: 'Brazilian funk' }), 0);
-    const bachata = { attitude: null, genre: 'Latin & Urbano', subGenre: 'Traditional Latin (Salsa, Bachata)', style: 'bachata' };
-    for (const tag of ['romantic', 'couple kissing']) assert.ok(pick.libraryFit(item(tag, { tags: [tag] }), bachata) > 0, `${tag} pictures romance`);
+    const items = [item('africa', { tags: ['Africa'] }), item('twerk', { tags: ['twerking'] }), item('club', { tags: ['club', 'dark', 'neon'] }), item('car', { tags: ['car'] }), item('plain')];
+    const songs = [
+      { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'Afro House', style: 'Afro house' },
+      { attitude: 'love', genre: 'Electronic & Dance (EDM)', subGenre: 'Techno' },
+      { attitude: 'neutral', genre: 'Electronic & Dance (EDM)', subGenre: 'Slap House' },
+      { attitude: 'fun', genre: 'Latin & Urbano', subGenre: 'General Latin', style: 'Brazilian funk' },
+    ];
+    for (const song of songs) {
+      for (const entry of items) assert.equal(pick.libraryFit(entry, song), 0, `${song.style ?? song.subGenre}: ${entry.id}`);
+      assert.deepEqual(ids(pick.pickLibrary(items, song, 's', 0, 5)).sort(), ['africa', 'car', 'club', 'plain', 'twerk']);
+    }
   } finally { await server.close(); }
 });
-
 test('a genre is preferred when set, kept for its own genre, and an item with none is free for any', async () => {
   const { server, pick } = await load();
   try {
@@ -231,20 +218,7 @@ test('every genre of the app is guided; every theme is a short, valid tag', asyn
   } finally { await server.close(); }
 });
 
-test('a genre look in an item\'s tags counts like the song\'s feeling, and an off-look tag is never a reason to refuse', async () => {
-  const { server, pick } = await load();
-  try {
-    const wanted = { attitude: 'love', genre: 'Electronic & Dance (EDM)', subGenre: 'Techno' };
-    const items = [item('plain'), item('club', { tags: ['club'] }), item('both', { tags: ['club', 'dark', 'neon'] }), item('beach', { tags: ['beach'] })];
-    const fit = (id, over = {}) => pick.libraryFit(items.find(entry => entry.id === id), { ...wanted, ...over });
-    assert.ok(fit('both') > fit('club') && fit('club') > fit('plain'), 'Techno: club and dark both count');
-    assert.equal(fit('club'), fit('beach'), 'a Techno look counts as much as what a love song wants to see (summer)');
-    assert.ok(ids(pick.pickLibrary(items, wanted, 's', 0, 4)).includes('plain'), 'nothing is refused for its tags');
-    assert.equal(fit('both', { subGenre: 'House' }), fit('club', { subGenre: 'House' }), 'House likes club, and does not count dark or neon');
-  } finally { await server.close(); }
-});
-
-test('what the words are about pulls hardest, then the main feeling, then the other moods', async () => {
+test('what the words are about pulls, each theme shown counts; the feeling and the other moods ask for nothing', async () => {
   const { server, pick, pack } = await load();
   try {
     // ATREVIMENTO: flirty, also fun and love, about seduction, romance and nightlife.
@@ -258,25 +232,25 @@ test('what the words are about pulls hardest, then the main feeling, then the ot
     ];
     const fit = id => pick.libraryFit(items.find(entry => entry.id === id), wanted);
     assert.ok(fit('three') > fit('sexy'), 'each theme shown counts');
-    assert.ok(fit('sexy') > fit('dancing'), 'a theme of the words beats what the feeling alone wants (flirty: dancing)');
-    assert.ok(fit('dancing') > fit('friends'), 'the main feeling beats another mood of the song (fun: friends)');
-    assert.ok(fit('friends') > fit('plain'));
-    assert.equal(pick.libraryFit(items[4], { ...wanted, moods: undefined }), 0, 'without the other moods, friends are not wanted');
+    assert.ok(fit('sexy') > 0);
+    assert.equal(fit('dancing'), 0, 'flirty asks for no dancing');
+    assert.equal(fit('friends'), 0, 'fun asks for no friends');
     assert.equal(pick.libraryFit(item('sad-sexy', { attitudes: ['sad'], tags: ['sexy'] }), wanted), pick.libraryFit(item('x', { attitudes: [], tags: ['sexy'] }), wanted), 'no mood of the picture\'s own is read');
 
-    // The brain passes the reader's themes and moods on to every library pick.
+    // The brain passes the reader's themes on to every library pick.
     const song = profile('Pop', undefined, 'flirty');
     song.lyricMeaning.meaning = { ...song.lyricMeaning.meaning, moods: ['love'], themes: ['seduction'] };
     const clip = (id, over) => item(id, { kind: 'video', motionUrl: `https://x/${id}.mp4`, shots: [[0, 2000]], ...over });
     const library = [clip('plain'), clip('beach', { tags: ['beach'] }), clip('dancing', { tags: ['dancing'] }), clip('sexy', { tags: ['sexy'] })];
-    assert.deepEqual(ids(pack.libraryHand(song, 0, library)), ['sexy', 'dancing', 'beach', 'plain']);
+    const hand = ids(pack.libraryHand(song, 0, library));
+    assert.equal(hand[0], 'sexy');
+    assert.deepEqual([...hand].sort(), ['beach', 'dancing', 'plain', 'sexy']);
   } finally { await server.close(); }
 });
-
 test('what our vision model sees counts up to half a tag: it fills in what the admin missed, and never outranks a tag', async () => {
   const { server, pick } = await load();
   try {
-    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'Slap House' };
+    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'Slap House', themes: ['cars'] };
     const fit = over => pick.libraryFit(item('x', { attitudes: [], ...over }), wanted);
     assert.ok(fit({ looks: { cars: 1 } }) > fit({}), 'a car the admin did not tag still counts');
     assert.ok(fit({ tags: ['car'] }) > fit({ looks: { cars: 1 } }), 'a tagged car counts more than a seen one');
@@ -300,39 +274,31 @@ test('the vision model looks for exactly what the brain can ask for', async () =
   } finally { await server.close(); }
 });
 
-test('house styles: Slap House wants cars, luxury and the girls; an item kept for House fits every house style', async () => {
+test('an item kept for House fits every house style; one kept for Slap House is not for every House song', async () => {
   const { server, pick } = await load();
   try {
-    const slap = { attitude: 'neutral', genre: 'Electronic & Dance (EDM)', subGenre: 'Slap House' };
+    const slap = { attitude: 'neutral', genre: 'Electronic & Dance (EDM)', subGenre: 'Slap House', themes: ['cars'] };
     const fit = (over, wanted = slap) => pick.libraryFit(item('x', { attitudes: [], ...over }), wanted);
-    assert.ok(fit({ tags: ['girls'] }) > 0 && fit({ tags: ['car'] }) > 0 && fit({ tags: ['luxury life style'] }) > 0);
-    assert.equal(fit({ tags: ['beach'] }), 0);
     assert.notEqual(fit({ genre: 'Electronic & Dance (EDM)', subGenre: 'House' }), null, 'kept for House: fits Slap House');
     assert.equal(fit({ genre: 'Electronic & Dance (EDM)', subGenre: 'Slap House' }, { ...slap, subGenre: 'House' }), null, 'kept for Slap House: not for every House song');
     assert.equal(fit({ genre: 'Electronic & Dance (EDM)', subGenre: 'Techno' }), null);
     assert.ok(fit({ genre: 'Electronic & Dance (EDM)' }) < fit({ tags: ['car'] }), 'being kept for the genre is a small plus, below one thing shown');
   } finally { await server.close(); }
 });
-
-test('a song whose words say nothing is read by its sound, and its genre\'s looks count double', async () => {
-  const { server, pick, pack } = await load();
+test('a song whose words say nothing takes the whole mix: no genre look leads an instrumental', async () => {
+  const { server, pack } = await load();
   try {
     const instrumental = profile('Electronic & Dance (EDM)', 'Slap House');
     delete instrumental.lyricMeaning;
     const clip = (id, tags) => item(id, { kind: 'video', attitudes: [], tags, motionUrl: `https://x/${id}.mp4`, shots: [[0, 2000]] });
     const library = [clip('beach', ['beach']), clip('plain', []), clip('car', ['car']), clip('party', ['party'])];
-    const hand = ids(pack.libraryHand(instrumental, 0, library));
-    assert.equal(hand[0], 'car', 'Slap House looks lead an instrumental');
-    assert.ok(hand.indexOf('party') < hand.indexOf('plain'), 'its driving sound is fun: a party fits');
-    const words = { attitude: null, genre: 'Electronic & Dance (EDM)', subGenre: 'Slap House' };
-    assert.equal(pick.libraryFit(item('c', { tags: ['car'] }), { ...words, fromSound: true }), 2 * pick.libraryFit(item('c', { tags: ['car'] }), words));
+    assert.deepEqual(ids(pack.libraryHand(instrumental, 0, library)).sort(), ['beach', 'car', 'party', 'plain']);
   } finally { await server.close(); }
 });
-
 test('a reel is edited from pictures that show different things, not eight of the same', async () => {
   const { server, pack } = await load();
   try {
-    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'House' };
+    const wanted = { attitude: 'confident', genre: 'Electronic & Dance (EDM)', subGenre: 'House', themes: ['cars', 'money', 'nightlife', 'party'] };
     const clip = (id, tags) => item(id, { kind: 'video', attitudes: [], tags, motionUrl: `https://x/${id}.mp4`, shots: [[0, 2000]] });
     const cars = Array.from({ length: 10 }, (_, i) => clip(`car${i}`, ['car', 'luxury', 'night']));
     const others = [clip('club', ['club', 'crowd']), clip('girls', ['girls', 'night', 'club']), clip('champagne', ['champagne', 'money', 'night'])];
@@ -348,7 +314,7 @@ test('a reel is edited from pictures that show different things, not eight of th
 test('a library of look-alike clips still gives the others their turn, and every Refresh of a reel stays a close fit', async () => {
   const { server, pack, pick } = await load();
   try {
-    const wanted = { attitude: 'confident', genre: 'Pop', subGenre: '', themes: ['money', 'cars'] };
+    const wanted = { attitude: 'confident', genre: 'Pop', subGenre: '', themes: ['money', 'cars', 'nightlife'] };
     const clip = (id, tags, looks) => item(id, { kind: 'video', attitudes: [], tags, motionUrl: `https://x/${id}.mp4`, shots: [[0, 2000]], ...(looks ? { looks } : {}) });
     const cars = Array.from({ length: 20 }, (_, i) => clip(`car${i}`, ['cars', 'money']));
     const girls = clip('girls', ['money', 'nightlife']);
@@ -411,7 +377,7 @@ test('what people downloaded nudges the order a little: never past a better fit,
     assert.equal(leadsRare.length, 5, 'at small rates the nudge still tells them apart');
 
     // Two pictures that fit the same: the one people keep leads for most songs. Showing more of what the song wants still beats any history.
-    const wanted = { attitude: 'love', genre: 'Pop', subGenre: '' };
+    const wanted = { attitude: 'love', genre: 'Pop', subGenre: '', themes: ['romance'] };
     const items = [item('kept', { tags: ['couple'], learned: kept }), item('passed', { tags: ['couple'], learned: ignored }), item('star', { learned: { shown: 500, won: 400 } })];
     const leads = Array.from({ length: 30 }, (_, i) => ids(pick.pickLibrary(items, wanted, `song-${i}`, 0, 3)));
     assert.ok(leads.filter(order => order[0] === 'kept').length >= 25);

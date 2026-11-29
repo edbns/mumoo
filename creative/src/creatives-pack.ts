@@ -295,9 +295,7 @@ function libraryWanted(profile: CreativeProfileV1, meaning: LyricMeaning | null,
     genre,
     subGenre: profile.creator.subGenre?.value ?? '',
     ...(profile.creator.style && { style: profile.creator.style.name }),
-    ...(meaning?.moods?.length ? { moods: meaning.moods } : {}),
     ...(meaning?.themes?.length ? { themes: meaning.themes } : {}),
-    ...(heard && !meaning?.themes?.length ? { fromSound: true as const } : {}),
     ...withColours(genre, profile.creator.subGenre?.value ?? ''),
   };
 }
