@@ -106,6 +106,10 @@ function packOpts(
   picture?: Picture,
 ): PackRendererOpts {
   const drawn = picture ?? (slot.plateId ? { plateId: slot.plateId } : slot.effectId ? { effectId: slot.effectId } : {});
+  const reelPins = lyrics && 'reel' in drawn && drawn.reel ? (slot.reelPins ?? []).flatMap(({ atMs, endMs, id }) => {
+    const asset = drawn.reel!.findIndex(source => source.id === id);
+    return asset >= 0 ? [{ atMs, endMs, asset }] : [];
+  }) : [];
   return {
     // A 15-second card says nothing of its length (what every card said before shorter songs were taken).
     ...(clipMs < FULL_CLIP_MS ? { durationMs: clipMs } : {}),
@@ -130,6 +134,7 @@ function packOpts(
     // With lyrics off nothing about the words is used or sent anywhere, not even what they mean.
     ...(slot.grade && lyrics ? { grade: slot.grade } : {}),
     cues: lyrics ? composition.cues : [],
+    ...(reelPins.length ? { reelPins } : {}),
     music,
     lyrics,
     // Our approved photo (Riso) or its baked effect (Our photography), unless the person chose their own picture, which replaces it.

@@ -38,6 +38,7 @@ import {
 } from './treatment-deal';
 import { presetAt, presetTitle, takeAt, type PresetId } from './edit-presets';
 import { REEL_STILLS } from './pack-director';
+import { lyricPins, type LyricPin } from './lyric-match';
 
 
 /** One of our approved photo with a Shaders Pro image effect baked on it (punch-plates/effects), as measured when it was baked. */
@@ -112,6 +113,8 @@ export type CreativesPackSlot = {
   libraryId?: string;
   /** The Director's reel (`pack-director.ts`): library pictures, clips and GIFs this card is edited from, to the song's energy, in the order this card opens on them. Replaces `libraryId`, `plateId` and `effectId`. */
   reelIds?: string[];
+  /** The clips held under the sung lines that name what they show (`lyric-match.ts`), each one of `reelIds`. Played only with lyrics on. */
+  reelPins?: LyricPin[];
   /** Our photography: the baked effect on our approved photo (`punch-plates/effects/{id}.jpg`), until the person uses their own picture. */
   effectId?: string;
   /** Our photography: a live look drawn on the picture (ours from the library, or the person's own), never on a baked effect. */
@@ -614,6 +617,22 @@ export function reeled(slot: CreativesPackSlot, pool: readonly LibraryPicture[],
   return directed;
 }
 
+/** The card's reel holding `pins`' clips: one missing from it takes the place of the last picture no pin holds (never the opening one). */
+export function withPins(slot: CreativesPackSlot, pins: readonly LyricPin[]): CreativesPackSlot {
+  if (!slot.reelIds || !pins.length) return slot;
+  const reelIds = [...slot.reelIds];
+  const held = new Set(pins.map(pin => pin.id));
+  for (const id of held) {
+    if (reelIds.includes(id)) continue;
+    if (reelIds.length < REEL_MOST) { reelIds.push(id); continue; }
+    let free = reelIds.length - 1;
+    while (free > 0 && held.has(reelIds[free])) free -= 1;
+    if (free > 0) reelIds[free] = id;
+  }
+  const kept = pins.filter(pin => reelIds.includes(pin.id));
+  return kept.length ? { ...slot, reelIds, reelPins: kept } : slot;
+}
+
 /**
  * One row of the shelf for this song. `generation` is that row's own Refresh count. `plates` are the approved
  * photos Riso is drawn from (the person's own picture, if any, replaces them in the app); `ownPicture` says
@@ -699,7 +718,13 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   const ordered = row === 'window'
     ? learned.map((slot, index) => ({ ...slot, layout: { ...slot.layout, seed: (slot.layout.seed & ~1) | ((index + turn.at) & 1) } }))
     : learned;
-  const edited = reel.length < 2 ? ordered : ordered.map((slot, index) => reeled(slot, reel, index));
+  const lines = profile.approvedLyrics?.cues ?? [];
+  // When the word fits: a line that names what a clip of the crate shows holds that clip, from either board of a shared crate.
+  const crateClips = reel.length >= 2 && lines.length ? [...new Map(footage().flat().filter(isClip).map(item => [item.id, item])).values()] : [];
+  const edited = reel.length < 2 ? ordered : ordered.map((slot, index) => {
+    const cut = reeled(slot, reel, index);
+    return crateClips.length ? withPins(cut, lyricPins(lines, crateClips, profile.clip.durationMs, `${song}:${generation}:${row}:${index}`)) : cut;
+  });
   // A card tells its board only when it really draws a library picture from it: a reel of a shared crate, the board its first such picture is on.
   const filed = (slot: CreativesPackSlot) => {
     const ours = board ? [board, ...crate.filter(one => one.id !== board.id)] : [];

@@ -30,6 +30,7 @@ import { airDust, dustWordAt, type DustPoints } from './pack-dust';
 import { loadMotion, motionLive, type Motion } from './pack-motion';
 import { clearReelPictures, loadReel, noteLinks, reelKey, warmStills, type Reel, type ReelSource } from './pack-reel';
 import { planCuts, sourceMsAt, sourceRateAt, type Cut, type Shot } from './pack-cuts';
+import type { ReelPin } from './pack-director';
 import { plateCutoutUrl, plateUrl } from './punch-plates';
 import { risoInkSetById } from './riso-look';
 import { prepareRisoFrame, prepareRisoPhoto, type RisoPhoto } from './riso-photo';
@@ -71,6 +72,8 @@ export type PackRendererOpts = {
    * Our photography, its live looks and Riso (whole-frame) draw it; it replaces `plateId`, `effectId` and the picture or clip of one.
    */
   reel?: readonly ReelSource[];
+  /** Clips of `reel` held under the sung lines that name what they show (`ReelPin`); sent only with lyrics on. */
+  reelPins?: readonly ReelPin[];
   cutSeed?: number;
   typeStyle?: TypeStyleId;
   /** How the lyric letters are finished (type-finish.ts), and the song's colour for a picture with none. Solid, and no colour, when absent. */
@@ -364,7 +367,7 @@ export async function createPackRenderer(
         if (motion) {
           if (reel) {
             // The Director's edit of several pictures, to this music; `seek` takes the moment of the song.
-            reel.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut);
+            reel.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut, current.reelPins);
             await motion.seek(seekMs);
           } else if (current.look) {
             // A card with a live look plays its video straight through, as one piece (looping if it is shorter than the clip), not cut up.
@@ -522,7 +525,7 @@ function presetCutOf(opts: PackRendererOpts) {
 /** Before a shelf of still cards is drawn, each at its `frame`: the pictures they show are fetched side by side (see `warmStills`). */
 export async function warmPackStills(cards: readonly { opts: PackRendererOpts; frame: number }[]): Promise<void> {
   await warmStills(cards.flatMap(({ opts, frame }) => (opts.reel?.length
-    ? [{ sources: opts.reel, ms: packReaction(opts.music, frame).ms, music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts) }]
+    ? [{ sources: opts.reel, ms: packReaction(opts.music, frame).ms, music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts), pins: opts.reelPins }]
     : [])));
 }
 

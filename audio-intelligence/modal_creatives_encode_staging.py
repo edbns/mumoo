@@ -53,12 +53,13 @@ OPT_KEYS = {
     "durationMs",
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
-    "motionShots", "reel", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
+    "motionShots", "reel", "reelPins", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
     "treatment", "treatmentVariant", "preset", "presetTake", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
 # A Director's reel: two to twelve library pictures or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
 REEL_MAX = 12
+REEL_PINS_MAX = 6
 REEL_HOST_SUFFIX = ".r2.cloudflarestorage.com"
 # The kinds of creative the page draws, the Riso ink sets and the Window screens and faces it knows (creative/src/ad-punch.ts, riso-look.ts, window-look.ts, window-deal.ts; a test keeps these in step).
 # The live looks drawn on a picture of Our photography (creative/src/live-look-deal.ts; a test keeps these in step).
@@ -395,6 +396,16 @@ def parse_meta(raw: str) -> dict:
                     ok = isinstance(shot, list) and len(shot) == 2 and all(type(edge) is int for edge in shot)
                     if not ok or not 0 <= shot[0] < shot[1] <= 60_000:
                         raise ValueError("reel")
+    if "reelPins" in opts:
+        # Clips of the reel held under the sung lines that name what they show: places in the reel, never a picture of their own.
+        pins = opts["reelPins"]
+        if "reel" not in opts or not isinstance(pins, list) or not 0 < len(pins) <= REEL_PINS_MAX:
+            raise ValueError("reelPins")
+        for pin in pins:
+            if not isinstance(pin, dict) or set(pin) != {"atMs", "endMs", "asset"} or not all(type(pin[key]) is int for key in pin):
+                raise ValueError("reelPins")
+            if not 0 <= pin["atMs"] <= pin["endMs"] <= 120_000 or not 0 <= pin["asset"] < len(opts["reel"]):
+                raise ValueError("reelPins")
     if "typeStyle" in opts and opts["typeStyle"] not in TYPE_STYLES:
         raise ValueError("typeStyle")
     if "typeFinish" in opts and ("typeStyle" not in opts or opts["typeFinish"] not in TYPE_FINISHES):

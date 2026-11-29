@@ -15,8 +15,15 @@ export function reelIds(opts) {
   if (['plateId', 'effectId', 'photoUrl', 'cutoutUrl', 'motionUrl'].some((key) => opts[key] !== undefined)) return { refused: 'A reel is the card’s only picture.' };
   const ids = reel.map((entry) => entry?.id);
   if (!ids.every((id) => typeof id === 'string' && UUID.test(id)) || new Set(ids).size !== ids.length) return { refused: 'Invalid picture.' };
+  if (opts.reelPins !== undefined && !pinsFit(opts.reelPins, reel.length)) return { refused: 'Invalid video settings.' };
   return { ids };
 }
+
+/** The most clips a reel holds under its lines (two in 15 seconds, for the longest song a card is cut to). */
+const PINS_MOST = 6;
+const pinsFit = (pins, length) => Array.isArray(pins) && pins.length <= PINS_MOST && pins.every((pin) =>
+  Number.isFinite(pin?.atMs) && Number.isFinite(pin?.endMs) && pin.atMs >= 0 && pin.endMs >= pin.atMs && pin.endMs <= 120_000
+  && Number.isInteger(pin.asset) && pin.asset >= 0 && pin.asset < length);
 
 /** The reel as the worker takes it: `[{ kind, url, shots? }]`, from what the library returned for each id. */
 export function reelFrom(found) {

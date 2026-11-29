@@ -3,7 +3,7 @@ import { HEIGHT, WIDTH, type ImpactMusic } from './composition';
 import { PICTURE_BODY_MS, bodyWithin, fetchFresh } from './fetch-fresh';
 import { loadMotion, motionLive, type Motion } from './pack-motion';
 import { REFERENCE_H, REFERENCE_W, references } from './pack-palette';
-import { clipMsAt, clipRateAt, planReel, segmentAt, type ReelAsset, type Segment, type Shot } from './pack-director';
+import { clipMsAt, clipRateAt, planReel, segmentAt, type ReelAsset, type ReelPin, type Segment, type Shot } from './pack-director';
 import type { PresetRhythm } from './edit-presets';
 
 /**
@@ -33,7 +33,7 @@ export type Reel = Motion & {
    * Edits the reel to this music (once per music, seed and preset). Call before `seek`; the milliseconds of `seek` are then those of the song.
    * An edit preset (`edit-presets.ts`) cuts to its own rhythm, and a preset that dissolves draws the two pictures over each other for `dissolveMs`.
    */
-  direct(music: ImpactMusic | null, seed: number, durationMs: number, preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }): void;
+  direct(music: ImpactMusic | null, seed: number, durationMs: number, preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }, pins?: readonly ReelPin[]): void;
   /** When each cut of the edit falls, in ms of the song (the first piece's start, 0, is not a cut). */
   cutsMs(): number[];
 };
@@ -343,10 +343,10 @@ const assetsOf = (sources: readonly ReelSource[]): ReelAsset[] =>
  * Fetches, side by side, the files a still card of each of these reels is drawn from: the one picture (two in a dissolve) on at `ms` of its
  * edit. The cards are drawn one after another, and none then waits on the network. Never fails: a card says what it could not read when it is drawn.
  */
-export async function warmStills(cards: readonly { sources: readonly ReelSource[]; ms: number; music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number } }[]): Promise<void> {
+export async function warmStills(cards: readonly { sources: readonly ReelSource[]; ms: number; music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }; pins?: readonly ReelPin[] }[]): Promise<void> {
   await Promise.all(cards.flatMap((card) => {
     noteLinks(card.sources);
-    const segments = planReel(assetsOf(card.sources), card.music, card.seed, card.durationMs, card.preset?.rhythm);
+    const segments = planReel(assetsOf(card.sources), card.music, card.seed, card.durationMs, card.preset?.rhythm, card.pins);
     const segment = segmentAt(segments, card.ms);
     if (!segment) return [];
     const at = segments.indexOf(segment);
@@ -445,10 +445,10 @@ export async function loadReel(sources: readonly ReelSource[]): Promise<Reel> {
   return {
     texture,
     durationMs: 15_000,
-    direct(music, seed, durationMs, preset) {
-      const key = `${seed}|${durationMs}|${music?.beatsMs.length ?? 0}|${music?.energy.length ?? 0}|${music?.accentsMs?.join(',') ?? ''}|${music?.pace ?? ''}|${assets.length}|${preset ? JSON.stringify(preset) : ''}|${music?.snaresMs?.length ?? 0}|${music?.hatsMs?.length ?? 0}|${music?.dropsMs?.join(',') ?? ''}|${music?.drive ?? ''}`;
+    direct(music, seed, durationMs, preset, pins) {
+      const key = `${seed}|${durationMs}|${music?.beatsMs.length ?? 0}|${music?.energy.length ?? 0}|${music?.accentsMs?.join(',') ?? ''}|${music?.pace ?? ''}|${assets.length}|${preset ? JSON.stringify(preset) : ''}|${music?.snaresMs?.length ?? 0}|${music?.hatsMs?.length ?? 0}|${music?.dropsMs?.join(',') ?? ''}|${music?.drive ?? ''}|${pins?.map(pin => `${pin.atMs}-${pin.endMs}-${pin.asset}`).join(',') ?? ''}`;
       if (key === plannedFor) return;
-      segments = planReel(assets, music, seed, durationMs, preset?.rhythm);
+      segments = planReel(assets, music, seed, durationMs, preset?.rhythm, pins);
       dissolveMs = preset?.dissolveMs ?? 0;
       stepMs = preset?.stepMs ?? 0;
       drawnStep = '';

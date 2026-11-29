@@ -289,20 +289,52 @@ export function songAccents(
   return [...new Set([...sections, ...lines].map(Math.round))].filter(ms => ms > 0 && ms < durationMs).sort((a, b) => a - b);
 }
 
-/** `rhythm`: an edit preset's way of cutting (`edit-presets.ts`), instead of the Director's own. */
-export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm?: PresetRhythm): Segment[] {
+/** A clip held for a sung line that names what it shows (`lyric-match.ts`): asset `asset` plays the cut on the line, from `atMs` to `endMs`. */
+export type ReelPin = { atMs: number; endMs: number; asset: number };
+/** A cut that starts this little before its line is still the line's. */
+const PIN_EARLY_MS = 250;
+
+/**
+ * The cuts the pins take: for each, the first cut that starts on its line (a line's first word is a cut the Director looks for), else the
+ * cut playing when the line starts. Never two neighbouring cuts, never the last (it loops back into the opening), only clips that play.
+ */
+export function pinnedCuts(times: readonly number[], assets: readonly ReelAsset[], pins: readonly ReelPin[]): Map<number, number> {
+  const taken = new Map<number, number>();
+  const used = new Set<number>();
+  for (const pin of [...pins].sort((a, b) => a.atMs - b.atMs)) {
+    const asset = assets[pin.asset];
+    if (!asset || asset.kind !== 'clip' || !pieces(asset.shots).length || used.has(pin.asset)) continue;
+    let k = times.findIndex(time => time >= pin.atMs - PIN_EARLY_MS && time < pin.endMs);
+    if (k < 0) k = times.reduce((at, time, index) => (time <= pin.atMs ? index : at), 0);
+    if (times.length > 2 && k === times.length - 1) continue;
+    if (taken.has(k) || taken.has(k - 1) || taken.has(k + 1)) continue;
+    taken.set(k, pin.asset);
+    used.add(pin.asset);
+  }
+  return taken;
+}
+
+/**
+ * `rhythm`: an edit preset's way of cutting (`edit-presets.ts`), instead of the Director's own. `pins`: clips held for the lines that name
+ * what they show (`pinnedCuts`); each plays only there, and the rest of the reel turns without them.
+ */
+export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm?: PresetRhythm, pins: readonly ReelPin[] = []): Segment[] {
   const playable = assets.map((asset, index) => ({ asset, index })).filter(({ asset }) => asset.kind === 'photo' || pieces(asset.shots).length > 0);
   if (!playable.length) return [];
   const next = random(seed);
   const { times } = rhythm ? presetCutTimes(music, rhythm, seed, durationMs) : cutTimes(music, seed, durationMs);
 
-  const clips = shuffled(playable.filter(({ asset }) => asset.kind === 'clip').map(({ index }) => index), next);
+  const pinned = pins.length ? pinnedCuts(times, assets, pins) : new Map<number, number>();
+  const held = new Set(pinned.values());
+  const allClips = shuffled(playable.filter(({ asset }) => asset.kind === 'clip').map(({ index }) => index), next);
+  const turning = allClips.filter(index => !held.has(index));
+  const clips = turning.length ? turning : allClips;
   const photos = shuffled(playable.filter(({ asset }) => asset.kind === 'photo').map(({ index }) => index), next);
-  const stills = clips.length ? stillCuts(times, durationMs, Math.min(REEL_STILLS, photos.length)) : null;
+  const stills = allClips.length ? stillCuts(times, durationMs, Math.min(REEL_STILLS, photos.length)) : null;
   const cursor = { clip: 0, photo: 0 };
   // Each clip's pieces, shuffled once, and how far through them the edit has played.
   const playlist = new Map<number, { pieces: Shot[]; used: number }>();
-  for (const index of clips) {
+  for (const index of allClips) {
     const asset = assets[index];
     if (asset.kind === 'clip') playlist.set(index, { pieces: shuffled(pieces(asset.shots), next), used: 0 });
   }
@@ -312,14 +344,18 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
   times.forEach((atMs, k) => {
     const endMs = times[k + 1] ?? durationMs;
     // Clips carry the reel, each in turn before any comes back; a still has its own few cuts (`stillCuts`), or every cut when there is no clip.
-    const clip = stills ? !stills.has(k) : false;
+    const clip = pinned.has(k) || (stills ? !stills.has(k) : false);
     const pool = clip ? clips : photos;
     const kind = clip ? 'clip' : 'photo';
-    let asset = pool[cursor[kind] % pool.length];
-    cursor[kind] += 1;
-    if (asset === previous && pool.length > 1) {
+    let asset: number;
+    if (pinned.has(k)) asset = pinned.get(k)!;
+    else {
       asset = pool[cursor[kind] % pool.length];
       cursor[kind] += 1;
+      if (asset === previous && pool.length > 1) {
+        asset = pool[cursor[kind] % pool.length];
+        cursor[kind] += 1;
+      }
     }
     previous = asset;
 

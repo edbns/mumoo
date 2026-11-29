@@ -219,6 +219,10 @@ const cases = {
   depthIsGone: [card({ look: 'depthfog', reel: reelOf({}, {}) }), false],
   cutoutsOnAPlainLook: [card({ reel: reelOf({ cutoutUrl: R2 }, {}) }), false],
   onDust: [card({ style: 'dust', look: undefined, reel: reelOf({}, {}) }), false],
+  pinned: [card({ reel: reelOf({}, { kind: 'clip' }), reelPins: [{ atMs: 3000, endMs: 4500, asset: 1 }] }), true],
+  pinPastTheReel: [card({ reel: reelOf({}, { kind: 'clip' }), reelPins: [{ atMs: 3000, endMs: 4500, asset: 2 }] }), false],
+  pinWithALink: [card({ reel: reelOf({}, { kind: 'clip' }), reelPins: [{ atMs: 3000, endMs: 4500, asset: 1, url: R2 }] }), false],
+  pinsWithoutAReel: [card({ reelPins: [{ atMs: 3000, endMs: 4500, asset: 0 }] }), false],
 };
 
 const python = spawnSync('python3', ['-c', 'import modal'], { encoding: 'utf8' });
