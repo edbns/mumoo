@@ -10,7 +10,8 @@ import { familyOf, styleKey } from './genres';
  *   subGenres   and `genres`: where the song sits when its style says nothing of the board.
  *   primary     the admin's genre map, in their words (shown on the board in the admin): genres the board serves. A song whose style,
  *               sub-genre or genre names one of them fits it too.
- * `hunt` is what to look for when filling the board.
+ * `hunt` is what to look for when filling the board: what the admin really files on it (read from the library on 29 Nov 2026), in the reader's words
+ *   too (`BOARD_SCENES` in modal_prepare_media_staging.py).
  * `owns`: styles the board takes alone, whatever else they fit (every phonk is Block Party: the board is the scene people mix today, cars,
  *   drifting and swag with the party; Afrobeats, Amapiano, Afro house and deep house are Sunset & Coast).
  * `apart`: a board kept out of the creatives (Memes & Funny, to be used its own way): the admin files into it and our models learn
@@ -36,14 +37,14 @@ export const BOARDS: readonly Board[] = [
       'bass music (EDM)', 'electronic dance music', 'industrial dance', 'electronic body music', 'dark ambient'],
     subGenres: ['Techno', 'Tech House', 'Slap House', 'House', 'Dubstep / Riddim', 'G-House', 'Industrial'], genres: ['Electronic & Dance (EDM)', 'Experimental & Avant-Garde'],
     primary: ['Tech house', 'techno', 'hard techno', 'slap house', 'drum and bass', 'dubstep', 'dark drill', 'EDM', 'big room', 'minimal', 'industrial', 'dark electronic'],
-    hunt: 'Festival crowd, DJ booth, laser lights, strobes, stage smoke, concrete warehouse, silhouettes dancing, red neon, dark club',
+    hunt: 'DJ at the decks, concert and festival crowds, laser beams, stage lights, pyrotechnics, smoke, dark warehouse rave, silhouettes dancing in red or blue light',
   },
   {
     id: 'sunset-coast', name: 'Sunset & Coast',
     styles: ['Afro house', 'deep house', 'Afrobeats', 'Afrobeat', 'Amapiano', 'tropical house', 'chill-out music', 'Balearic beat', 'lo-fi house', 'reggae', 'roots reggae'],
     subGenres: ['Afro House', 'Deep House', 'Dancehall / Afrobeats', 'Roots Reggae', 'General Reggae'], genres: [],
     primary: ['Afro house', 'deep house', 'afrobeats', 'amapiano', 'tropical house', 'reggae'],
-    hunt: 'Beach sunset, palm trees, ocean waves, rooftop party, golden hour, bonfire',
+    hunt: 'Beaches, coastline from above, the sea at sunset or under the moon, piers, palm trees, jet ski, horse on the beach, couples at sunset, infinity pool',
     owns: /^(?!dancehall).*(afrobeat|amapiano|afro ?house|deep house)/i,
   },
   {
@@ -51,7 +52,7 @@ export const BOARDS: readonly Board[] = [
     styles: ['hip-hop', 'trap music', 'drill', 'UK drill', 'boom bap', 'grime', 'road rap'],
     subGenres: ['Trap', 'Boom Bap / Lo-Fi', 'General Hip-Hop'], genres: ['Hip-Hop & Rap'],
     primary: ['Hip-hop', 'trap', 'drill', 'UK drill', 'boom bap', 'grime'],
-    hunt: 'City night street, hoodies, graffiti wall, subway station, basketball court, smoke',
+    hunt: 'Motorbikes and riders, wheelies, highways and city streets at dusk or night, skylines, subway and train stations, basketball hoops, police lights',
   },
   {
     id: 'block-party', name: 'Block Party',
@@ -59,7 +60,7 @@ export const BOARDS: readonly Board[] = [
       'phonk', 'Brazilian phonk', 'drift phonk', 'phonk house', 'rare phonk', 'doomshop phonk'],
     subGenres: ['Dancehall / Afrobeats', 'Reggaeton'], genres: ['Reggae & Dancehall', 'Latin & Urbano'],
     primary: ['dancehall', 'baile funk', 'reggaeton', 'phonk', 'gqom'],
-    hunt: 'Street dancing, colourful outfits, outdoor crowd, summer party, sunglasses, cars, drifting, swag, flexing',
+    hunt: 'DJ at an outdoor party, crowd outside, street and break dance, sports cars and motorbikes, drifting, glamorous outfits, swag, flexing',
     owns: /phonk|gqom/i,
   },
   {
@@ -67,7 +68,7 @@ export const BOARDS: readonly Board[] = [
     styles: ['trap music', 'Latin trap', 'hip-hop', 'contemporary R&B', 'slap house'],
     subGenres: ['Trap', 'Latin Trap'], genres: [],
     primary: ['Trap', 'Latin trap', 'hip-hop', 'slap house'],
-    hunt: 'Sports car, champagne, gold chains, mansion pool, private jet, cash',
+    hunt: 'Supercars and their interiors (G-Class, Ferrari), car garages and showrooms, mansions, yachts, watches, money, glamorous people, in any light',
   },
   {
     id: 'night-neon', name: 'Night Drive, Neon & Lo-Fi',
@@ -75,14 +76,14 @@ export const BOARDS: readonly Board[] = [
       'contemporary R&B', 'alternative R&B', 'emo rap'],
     subGenres: ['Synthwave / Vaporwave', 'Boom Bap / Lo-Fi', 'Indie Pop', 'Alternative / Indie Rock', 'General Electronic', 'Trap'], genres: [],
     primary: ['Synthwave', 'lo-fi', 'vaporwave', 'indie', 'R&B', 'trap (melodic)', 'sad trap'],
-    hunt: 'Retro 80s car, neon grid, cassette tape, arcade, car interior at night, highway lights, tunnel, headlights, rain on glass, empty street, blue hour',
+    hunt: 'Neon grid and retro sunset, retro-futuristic cities, arcade, cassette tapes, boombox, vinyl, VHS grain, city at dusk on water, rain on a windscreen',
   },
   {
     id: 'intimate-velvet', name: 'Intimate & Velvet',
     styles: ['contemporary R&B', 'alternative R&B', 'bachata', 'salsa', 'soul', 'pop soul'],
     subGenres: ['Traditional Latin (Salsa, Bachata)', 'Smooth Jazz / Soul'], genres: [],
     primary: ['R&B', 'bachata', 'salsa', 'soul'],
-    hunt: 'Candlelight, silk sheets, couple dancing, dim lounge, city skyline at night',
+    hunt: 'Couples close in soft light, candles in a dark room, dancer silhouettes and shadows, ballet, cosy rooms in purple light',
   },
   {
     id: 'live-raw', name: 'Live & Raw',
@@ -91,14 +92,14 @@ export const BOARDS: readonly Board[] = [
     subGenres: ['Alternative / Indie Rock', 'Psychedelic Rock', 'General Rock', 'Heavy Metal / Hard Rock', 'Extreme Metal (Thrasher, Death)', 'General Metal', 'Pop-Punk', 'Hardcore Punk', 'General Punk'],
     genres: ['Rock', 'Metal', 'Punk'],
     primary: ['Rock', 'metal', 'punk', 'alternative'],
-    hunt: 'Electric guitar, leather jacket, stage fire, skatepark, live band, mosh pit',
+    hunt: 'Rock band on stage, electric guitar, drummer, mosh pit, stage fire',
   },
   {
     id: 'pop-studio', name: 'Pop & Studio',
     styles: ['pop music', 'hyperpop', 'K-pop', 'dance-pop'],
     subGenres: ['Dance-Pop', 'K-Pop / J-Pop', 'General Pop', 'Indie Pop'], genres: ['Pop'],
     primary: ['Pop', 'K-pop', 'dance-pop', 'hyperpop'],
-    hunt: 'Confetti, colourful studio backdrop, synchronised dancers, fashion editorial, glitter',
+    hunt: 'Glamorous outfits, dancers against colourful backdrops, microphone in bokeh light, fireworks over a city, confetti, fashion shoot',
   },
   {
     id: 'horizon-soul', name: 'Horizon, Still & Soul',
@@ -108,12 +109,12 @@ export const BOARDS: readonly Board[] = [
       'Christian Hip-Hop', 'General Gospel & Christian', 'General Jazz & Blues', 'Smooth Jazz / Soul', 'Americana / Folk', 'Modern Country', 'General Country & Folk'],
     genres: ['Classical & Cinematic', 'Gospel & Christian', 'Jazz, Soul & Blues', 'Country & Folk'],
     primary: ['Ambient', 'chill', 'acoustic', 'worship', 'gospel', 'jazz', 'soul', 'country', 'folk', 'Americana', 'instrumental', 'melodic house', 'melodic techno', 'emotional electronic'],
-    hunt: 'Fog, mountains, the sea from above, empty landscape, soft light, open field, dirt road, campfire, choir, stained glass, piano, saxophone',
+    hunt: 'Forests, mist, mountains and snow, rivers and canyons, autumn leaves, reefs from above, campfire, snowboarding and adventure, choir, piano',
   },
   {
     id: 'funny-memes', name: 'Memes & Funny',
     styles: [], subGenres: [], genres: [], primary: [],
-    hunt: 'Meme clips, funny reactions, pranks, fails, animals doing something silly, people laughing, comedy moments',
+    hunt: 'Tricks, stunts and fails (scooters, skateboards, bikes, crashes), people struggling with a job, funny faces and reactions, pranks, silly animals',
     apart: true,
   },
 ];

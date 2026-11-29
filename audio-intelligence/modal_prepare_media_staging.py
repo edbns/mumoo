@@ -120,40 +120,55 @@ SEEN_WORDS = [
     "flowers", "close up", "face", "hands", "legs", "silhouette", "black and white", "selfie", "walking", "kiss",
     "microphone", "turntables", "guitar", "piano", "phone", "graffiti", "skating", "surfing", "gym", "hotel",
 ]
-# The mood boards (BOARDS in creative/src/boards.ts; a test keeps the ids the same). Each is one scene with its own light and colour:
-# `scene` is what the reader is told, `phrases` what SigLIP is asked (a board scores the best of them).
+# The mood boards (BOARDS in creative/src/boards.ts; a test keeps the ids the same). Each is a crate for one sound, described by what the
+# admin really files on it (read from the library on 29 Nov 2026), not by a theme: `scene` is what the reader is told, `phrases` what
+# SigLIP is asked (a board scores the best of them).
 BOARD_SCENES = {
-    "rave-warehouse": ("a rave, a festival or a dark warehouse club: a big crowd, a DJ booth, laser lights, strobes, stage smoke, concrete, "
-                       "silhouettes dancing, red neon, deep shadows",
-                       ["a festival crowd with laser lights", "a DJ on stage at a rave", "stage smoke and strobe lights",
-                        "a dark warehouse rave", "silhouettes dancing in red light", "a dark concrete club"]),
-    "sunset-coast": ("the coast in warm light: a beach at sunset, palm trees, waves, a rooftop at golden hour, a bonfire",
-                     ["a beach at sunset", "palm trees at golden hour", "ocean waves in warm light"]),
-    "street-concrete": ("the city street: streets at night, hoodies, graffiti, a subway, a basketball court, smoke",
-                        ["a city street at night", "a graffiti wall", "people in hoodies on the street"]),
-    "block-party": ("the street party and the flex, mixed as people edit it today: street dancing, colourful outfits, a crowd outside, "
-                    "sunglasses, cars and drifting, swag and showing off",
-                    ["people dancing in the street", "a colourful outdoor summer party", "a car drifting with smoke", "people showing off swag on the street"]),
-    "luxury-flex": ("wealth on show: sports cars, champagne, gold chains, a mansion pool, a private jet, cash",
-                    ["a sports car", "champagne and gold jewelry", "a mansion with a pool", "stacks of cash"]),
-    "night-neon": ("night, neon and lo-fi: an 80s or 90s retro look, old cars, a neon grid, cassette tapes, an arcade, VHS grain, driving at "
-                   "night, highway lights, a tunnel, headlights, rain on glass, an empty street, blue hour",
-                   ["a retro 80s scene", "a VHS tape look with grain", "a neon arcade", "driving a car at night", "highway lights at night",
-                    "rain on a car windscreen at night", "rain on a window", "a lonely person in the rain", "a grey, blue evening"]),
-    "intimate-velvet": ("intimate and dim, indoors: candlelight, silk, a couple dancing close, a dim lounge, a sensual dancer",
-                        ["a candlelit room", "a couple dancing close in dim light", "a sensual dancer in dim red light"]),
-    "live-raw": ("live rock: an electric guitar, a leather jacket, stage fire, a skatepark, a live band, a mosh pit",
-                 ["a rock band playing live", "an electric guitar on stage", "a mosh pit"]),
-    "pop-studio": ("bright pop: confetti, a colourful studio backdrop, synchronised dancers, a fashion shoot, glitter",
-                   ["dancers in a colourful studio", "confetti and glitter", "a fashion photo shoot"]),
-    "horizon-soul": ("wide, still and soulful: fog, mountains, the sea from above, an empty landscape, an open field, a dirt road, a campfire, "
-                     "soft light, a choir, stained glass, a grand piano, a saxophone",
-                     ["fog over mountains", "the sea seen from above", "an empty landscape in soft light", "an open field in the countryside",
-                      "a pickup truck on a dirt road", "a church choir", "hands playing a piano", "a saxophone player"]),
+    "rave-warehouse": ("the club and the stage: a DJ at the decks, a concert or festival crowd, laser beams, stage lights, pyrotechnics and "
+                       "fireworks over a stage, smoke, a dark warehouse rave, silhouettes dancing in red or blue light",
+                       ["a DJ performing in a club", "a festival crowd with laser lights", "a concert stage with smoke and lights",
+                        "a crowd in a dark warehouse rave", "silhouettes dancing in red light", "pyrotechnics over a concert crowd"]),
+    "sunset-coast": ("the coast and the water: beaches, the coastline from above, the sea at sunset or under the moon, piers and docks, palm "
+                     "trees, a jet ski, a horse on the beach, a couple watching the sunset, an infinity pool at dusk",
+                     ["a beach at sunset", "an aerial view of a coastline", "the sea at sunset", "palm trees on a beach",
+                      "a pier at sunset", "a couple watching the sunset by the sea"]),
+    "street-concrete": ("the city and the ride: motorbikes and riders, a wheelie, highways and city streets at dusk or night, skylines, a "
+                        "subway or train station, a basketball hoop against concrete, police lights",
+                        ["a motorcyclist riding on a city street", "a motorbike doing a wheelie", "a city street at dusk with traffic",
+                         "a subway train in a station", "a basketball hoop against a concrete wall", "a city skyline at night"]),
+    "block-party": ("the party and the flex mixed, as people edit it today: a DJ at an outdoor party, a crowd outside, street and break "
+                    "dance, sports cars and motorbikes, a car drifting with smoke, glamorous outfits, swag and showing off",
+                    ["a DJ at an outdoor block party", "people dancing in the street", "a sports car drifting with smoke",
+                     "people showing off swag on the street", "a breakdancer on the street", "a crowd at an outdoor party"]),
+    "luxury-flex": ("wealth on show, in any light and anywhere (a coast road at sunset is still the flex): supercars and their "
+                    "interiors, a Mercedes G-Class or a Ferrari, a garage or showroom of cars, a mansion, a yacht, watches, money, "
+                    "glamorous people",
+                    ["a luxury sports car", "the interior of a luxury car", "a row of supercars outside a mansion", "a yacht at sea",
+                     "luxury watches", "stacks of money"]),
+    "night-neon": ("retro neon and lo-fi: a neon grid under a setting sun, retro-futuristic cities and corridors, an arcade, cassette tapes, "
+                   "a boombox, a vinyl record player, VHS grain, the city at dusk reflected in water, rain on a windscreen at night",
+                   ["a neon grid with a retro sunset", "a neon arcade", "a cassette tape close up", "a vinyl record spinning",
+                    "a retro-futuristic neon city", "rain on a car windscreen at night"]),
+    "intimate-velvet": ("intimate and dim, indoors: a couple close in soft light, candles in a dark room, a dancer's silhouette and shadows, "
+                        "a ballet dancer, a cosy room in purple light",
+                        ["a couple embracing in a dimly lit room", "candles in a dark room", "a dancer's silhouette in shadow",
+                         "a ballet dancer in soft light"]),
+    "live-raw": ("live rock on stage: a rock band, an electric guitar, a drummer, a mosh pit, stage fire",
+                 ["a rock band playing live", "an electric guitar on stage", "a mosh pit", "a drummer on stage"]),
+    "pop-studio": ("bright pop and glamour: a glamorous outfit, dancers against colourful backdrops, a microphone in bokeh light, fireworks "
+                   "over a city, confetti, a fashion shoot",
+                   ["dancers against a colourful backdrop", "a woman in a glamorous outfit", "a microphone with bokeh lights",
+                    "fireworks over a city at night", "confetti and glitter"]),
+    "horizon-soul": ("nature, wide and still: forests, mist, mountains and snow, rivers and canyons, autumn leaves, coral reefs from above, a "
+                     "campfire, adventure in the wild (snowboarding, a bungee jump), a choir, a piano",
+                     ["a misty forest", "snowy mountains", "a river through a valley", "autumn leaves in a forest",
+                      "a coral reef from above", "a person snowboarding", "a church choir", "hands playing a piano"]),
     # Kept apart from the songs' creatives (`apart` in boards.ts): chosen by what happens in it, wherever it is and in any light.
-    "funny-memes": ("meant to be funny, anywhere and in any light: a meme clip, a funny reaction or face, a prank, a fail, "
-                    "an animal doing something silly, people laughing, a comedy moment",
-                    ["a funny meme video", "a person making a funny face", "a funny fail or prank", "an animal doing something silly"]),
+    "funny-memes": ("everyday people caught on camera, anywhere and in any light: a trick, stunt or fail on a scooter, a skateboard, a "
+                    "bike or a pogo stick, in a skatepark, a street, a park or on a roof, a crash, a jump, people struggling with a job "
+                    "or a machine, an odd or absurd moment, a funny face or reaction, a prank, an animal doing something silly",
+                    ["a person doing a stunt on a scooter", "a funny fail or crash", "people struggling to carry something",
+                     "a person making a funny face", "an animal doing something silly"]),
 }
 # SigLIP's own odds are small and spread: a clear look scores about 0.2 to 0.7, a faint one 0.01. Strength is read on a log scale between these.
 FAINT = 0.003
@@ -169,11 +184,11 @@ READER_PIXELS = 448 * 448
 # The longest an item waits for the reader (a cold GPU loads the model in about a minute); past it, the item is described without.
 READER_WAIT = 300
 READER_ASK = (
-    "You sort pictures for a library of music video backgrounds onto mood boards. Each board is one scene with one kind of "
-    "light and colour, so the pictures on a board look right one after another.\n\nThe boards:\n"
+    "You sort pictures for a library of music video backgrounds onto mood boards. Each board is a crate of the pictures one "
+    "sound wears today, described by what is filed on it.\n\nThe boards:\n"
     + "\n".join(f"- {board}: {scene}" for board, (scene, _) in BOARD_SCENES.items())
-    + "\n\nChoose the board this picture belongs on (several pictures are stills from one video). The place and the light decide, "
-    "not who is in it, except for funny-memes: choose it whenever the picture is meant to be funny, wherever it is. Name a second board only if it truly fits as well. Then list every other board it would also look right "
+    + "\n\nChoose the board this picture belongs on (several pictures are stills from one video). What is in it decides first (a supercar, money, "
+    "a DJ, a motorbike, a crowd), then the place and the light; funny-memes for any everyday person doing a trick, a stunt, a fail or something odd (not a pro on a stage), wherever it is. Name a second board only if it truly fits as well. Then list every other board it would also look right "
     "on, among that board's pictures (a picture used on more boards is more useful; leave the list empty when none). "
     "Answer with JSON only:\n"
     '{"description": "one short sentence: what is in it, where, and the light", "boards": ["best-board-id"], '
