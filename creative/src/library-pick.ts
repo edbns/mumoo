@@ -35,6 +35,9 @@ export type LibraryPicture = {
   shots?: [number, number][];
   /** How much a clip moves (prepare-media's mean change from one frame to the next, its cuts left out). Absent for a photo or a clip not measured yet. */
   motion?: number;
+  /** What it mainly shows and how it was shot (`subjects.ts`), once read or set by the admin. */
+  subject?: string;
+  angle?: string;
   /** What people did with cards drawn from it lately (`learnedCounts` on the server), and the same for each lane the brain chose for the song. */
   learned?: Learned;
   learnedLanes?: Readonly<Record<string, Learned>>;

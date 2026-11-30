@@ -8,8 +8,8 @@
   small   a prepared clip  ->  its small copy alone (for clips prepared before small copies were made)
   describe  a library photo or prepared clip  ->  what it is seen to show (`LOOKS`, each 0..1), tags to suggest
           (`SEEN_WORDS`), how much it looks like each mood board and its likeness (an embedding the admin's own
-          filing is compared by), by a self-hosted SigLIP 2 model (Apache 2.0); and the reader's sentence and board
-          choice, by a self-hosted Qwen2.5-VL model (Apache 2.0) on a GPU. Nothing is generated but those words.
+          filing is compared by), by a self-hosted SigLIP 2 model (Apache 2.0); and the reader's sentence, subject and
+          camera angle, by a self-hosted Qwen2.5-VL model (Apache 2.0) on a GPU. Nothing is generated but those words.
 
   submit  POST  JSON {kind, source, puts}  ->  {"id": "fc-..."}   (instant)
   status  GET   ?id=fc-...                 ->  202 running | 200 JSON result | 4xx/5xx
@@ -179,23 +179,65 @@ SEEN_AT = 0.02
 MOST_SEEN = 8
 FRAMES = 6
 
+# What a picture mainly shows, so the Director can mix them (SUBJECTS in creative/src/subjects.ts; a test keeps the ids the same). The
+# reader names one; SigLIP is asked `phrases` and must see it too, or the admin is shown the disagreement. Nothing here names a board.
+SUBJECT_SCENES = {
+    "artist_stage": ["a DJ performing", "a singer on stage", "a band playing live", "a musician with an instrument"],
+    "crowd_party": ["a crowd of people at a concert", "people partying", "a festival crowd"],
+    "dancers": ["a person dancing", "a group of dancers"],
+    "people_fashion": ["a portrait of a person", "a fashion model", "a woman posing", "a couple together"],
+    "vehicles": ["a car", "a motorcycle", "a boat", "an airplane"],
+    "city_street": ["a city street", "a city skyline", "buildings in a city"],
+    "nature": ["a landscape", "a forest", "mountains", "the sea", "a beach", "leaves and plants", "the sky"],
+    "objects_detail": ["a close-up photo of an object", "a still life", "an object on a surface", "a close-up of a detail"],
+    "abstract_neon": ["abstract shapes", "neon lights", "colorful light patterns"],
+    "animals": ["an animal", "a dog", "a horse", "a bird"],
+    "action_sports": ["a person doing a sport", "a skateboarder", "a surfer", "a person doing a stunt"],
+    "other": [],
+}
+SUBJECTS = list(SUBJECT_SCENES)
+ANGLES = ["aerial", "wide", "medium", "close-up"]
+# The reader's subject is doubted only when SigLIP clearly sees another (SUBJECT_CLEAR or more) and barely sees this one (under
+# SUBJECT_SEEN, and not among its SUBJECT_TOP strongest): SigLIP misses many things (a stack of cash, a woman in a pool), so seeing
+# nothing is no doubt. Of the 356 items an earlier, stricter rule doubted, 89 stay doubted, most of them worth the admin's look.
+SUBJECT_SEEN = 0.2
+SUBJECT_CLEAR = 0.5
+SUBJECT_TOP = 3
+
 READER = "Qwen/Qwen2.5-VL-7B-Instruct"
-# Stills of a clip the reader looks at, and the most pixels of each: enough to read a scene and its light, few enough to stay quick.
+# Stills of a clip the reader looks at, and the most pixels of each (the processor keeps the shape): enough to tell a city from above
+# from a crowd, few enough to stay quick.
 READER_STILLS = 4
-READER_PIXELS = 448 * 448
+READER_PIXELS = 672 * 672
+READER_SIDE = 1024
 # The longest an item waits for the reader (a cold GPU loads the model in about a minute); past it, the item is described without.
 READER_WAIT = 300
+# No boards and no example things in the question: words in it are what the reader then sees.
 READER_ASK = (
-    "You sort pictures for a library of music video backgrounds onto mood boards. Each board is a crate of the pictures one "
-    "sound wears today, described by what is filed on it.\n\nThe boards:\n"
-    + "\n".join(f"- {board}: {scene}" for board, (scene, _) in BOARD_SCENES.items())
-    + "\n\nChoose the board this picture belongs on (several pictures are stills from one video). What is in it decides first (a supercar, money, "
-    "a DJ, a motorbike, a crowd), then the place and the light; funny-memes for any everyday person doing a trick, a stunt, a fail or something odd (not a pro on a stage), wherever it is. Name a second board only if it truly fits as well. Then list every other board it would also look right "
-    "on, among that board's pictures (a picture used on more boards is more useful; leave the list empty when none). "
-    "Answer with JSON only:\n"
-    '{"description": "one short sentence: what is in it, where, and the light", "boards": ["best-board-id"], '
-    '"also": ["other-board-id"], "sure": true}\n'
-    'Set "sure" to false when it could belong on several boards, or on none.'
+    "These are stills from one video (or one photo). Describe only what is plainly visible in them. Do not guess: if you are unsure "
+    "what something is, say less, and never name a thing you cannot clearly see.\n\n"
+    "The camera, as it is in most of the stills:\n"
+    "- aerial: looking down from high above, as from a plane or a drone\n"
+    "- wide: a whole scene, people small in it\n"
+    "- medium: people from the waist up, or a thing a few metres away\n"
+    "- close-up: a face, hands or one thing filling the picture\n\n"
+    "The one subject it mainly shows:\n"
+    "- artist_stage: a performer playing, singing or at the decks\n"
+    "- crowd_party: a crowd or people partying together\n"
+    "- dancers: people whose dancing is the point\n"
+    "- people_fashion: people posing, portraits, couples, outfits\n"
+    "- vehicles: a vehicle is the main thing\n"
+    "- city_street: streets, buildings, a skyline\n"
+    "- nature: landscape, sky, water, plants\n"
+    "- objects_detail: one object or a detail\n"
+    "- abstract_neon: shapes, lights or patterns rather than a scene\n"
+    "- animals: an animal is the main thing\n"
+    "- action_sports: a person doing a sport or a stunt\n"
+    "- other: none of these\n\n"
+    "Answer with JSON only, in this order:\n"
+    '{"description": "<one literal sentence of at most 20 words: what is in it, where, and the light>", "angle": "<one camera word from the list>", '
+    '"subject": "<one subject id from the list>", "sure": <true or false>}\n'
+    'Set "sure" to false when the subject could be more than one of the list, or you cannot tell.'
 )
 
 # One image for the whole app (the module imports fastapi at top level). The model is baked in,
@@ -326,30 +368,49 @@ def boards_from(odds: dict[str, float]) -> dict[str, float]:
 
 
 def reading_from(answer: str) -> dict | None:
-    """The reader's answer as {description, boards (known ids, best first, at most two), also (other boards it would also fit, at most
-    three), sure}, or None when it said nothing usable."""
+    """The reader's answer as {description, subject (one of SUBJECTS), angle (one of ANGLES, or None), sure}, or None when it said
+    nothing usable."""
     found = re.search(r"\{.*\}", answer, re.S)
     try:
         data = json.loads(found[0]) if found else None
     except json.JSONDecodeError:
-        return None
+        data = None
     if not isinstance(data, dict):
-        return None
-    named = data.get("boards") if isinstance(data.get("boards"), list) else []
-    boards = [board for board in dict.fromkeys(named) if isinstance(board, str) and board in BOARD_SCENES][:2]
+        # A cut-off or loosely written answer still says its fields; each is read on its own.
+        data = {key: value for key, value in re.findall(r'"(description|angle|subject)"\s*:\s*"([^"]*)"', answer)}
+        data["sure"] = re.search(r'"sure"\s*:\s*true', answer) is not None
     description = " ".join(data["description"].split())[:200] if isinstance(data.get("description"), str) else ""
-    if not boards and not description:
+    subject = data.get("subject") if data.get("subject") in SUBJECT_SCENES else None
+    if not subject and not description:
         return None
-    named_also = data.get("also") if isinstance(data.get("also"), list) else []
-    also = [board for board in dict.fromkeys(named_also) if isinstance(board, str) and board in BOARD_SCENES and board not in boards][:3]
-    return {"description": description, "boards": boards, "also": also, "sure": data.get("sure") is True}
+    angle = data.get("angle") if data.get("angle") in ANGLES else None
+    return {"description": description, "subject": subject or "other", "angle": angle, "sure": data.get("sure") is True and subject is not None}
+
+
+def subjects_from(odds: dict[str, float]) -> dict[str, float]:
+    """How much SigLIP sees each subject, from the best odds of its phrases; subjects it does not see are left out."""
+    found = {subject: strength(max(odds[phrase] for phrase in phrases)) for subject, phrases in SUBJECT_SCENES.items() if phrases}
+    return {subject: value for subject, value in found.items() if value > 0}
+
+
+def checked(reading: dict | None, subjects: dict[str, float]) -> dict | None:
+    """The reading with `agrees`: false when SigLIP clearly sees another subject and not the one the reader named (shown to the admin)."""
+    if not reading:
+        return None
+    top = sorted(subjects, key=subjects.get, reverse=True)
+    subject = reading["subject"]
+    agrees = (subject == "other" or not top or subjects[top[0]] < SUBJECT_CLEAR or subjects.get(subject, 0) >= SUBJECT_SEEN
+              or subject in top[:SUBJECT_TOP])
+    return {**reading, "agrees": agrees}
 
 
 def asked() -> dict[str, str]:
-    """Every phrase SigLIP is asked about, by its key: a look's phrasing, "__" and a tag, or "__board:" and a board's phrase."""
+    """Every phrase SigLIP is asked about, by its key: a look's phrasing, "__" and a tag, "__board:" and a board's phrase, or
+    "__subject:" and a subject's."""
     keys = {phrase: phrase for phrases in LOOKS.values() for phrase in phrases}
     keys |= {f"__{word}": word for word in SEEN_WORDS}
     keys |= {f"__board:{phrase}": phrase for _, phrases in BOARD_SCENES.values() for phrase in phrases}
+    keys |= {f"__subject:{phrase}": phrase for phrases in SUBJECT_SCENES.values() for phrase in phrases}
     return keys
 
 
@@ -371,9 +432,9 @@ def seer():
 
 
 # Any of these GPUs holds the model; L4s are sometimes all taken, and then an item would wait for one.
-@app.cls(image=reader_image, gpu=["L4", "A10G", "L40S"], min_containers=0, max_containers=2, scaledown_window=120, timeout=600)
+@app.cls(image=reader_image, gpu=["L4", "A10G", "L40S"], min_containers=0, max_containers=4, scaledown_window=120, timeout=600)
 class Reader:
-    """Qwen2.5-VL, which says in a sentence what a picture shows and which board it belongs on. Only woken by uploads."""
+    """Qwen2.5-VL, which says in a sentence what a picture shows, its subject and its camera angle. Only woken by uploads."""
 
     @modal.enter()
     def load(self) -> None:
@@ -393,7 +454,7 @@ class Reader:
         prompt = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         inputs = self.processor(text=[prompt], images=images, return_tensors="pt").to("cuda")
         with torch.no_grad():
-            out = self.model.generate(**inputs, max_new_tokens=200, do_sample=False)
+            out = self.model.generate(**inputs, max_new_tokens=300, do_sample=False)
         return reading_from(self.processor.batch_decode(out[:, inputs.input_ids.shape[1]:], skip_special_tokens=True)[0])
 
 
@@ -403,7 +464,7 @@ def read(frames: list) -> dict | None:
     stills = []
     for frame in frames[::step][:READER_STILLS]:
         small = frame.copy()
-        small.thumbnail((640, 640))
+        small.thumbnail((READER_SIDE, READER_SIDE))
         out = io.BytesIO()
         small.save(out, format="JPEG", quality=88)
         stills.append(out.getvalue())
@@ -449,12 +510,14 @@ def describe(file: Path, directory: Path) -> dict:
         likeness = image.mean(dim=0)
         likeness = likeness / likeness.norm()
     by_phrase = dict(zip(phrases, odds))
+    subjects = subjects_from({phrase: by_phrase[f"__subject:{phrase}"] for phrases in SUBJECT_SCENES.values() for phrase in phrases})
     return {
         "looks": looks_from(by_phrase),
         "seen": seen_from({word: by_phrase[f"__{word}"] for word in SEEN_WORDS}),
         "boards": boards_from({phrase: by_phrase[f"__board:{phrase}"] for _, phrases in BOARD_SCENES.values() for phrase in phrases}),
+        "subjects": subjects,
         "embedding": [round(value, 4) for value in likeness.tolist()],
-        "reading": read(frames),
+        "reading": checked(read(frames), subjects),
     }
 
 
@@ -638,8 +701,8 @@ def small_copy(clip: Path, directory: Path) -> bytes:
 def prepare(kind: str, source: str, puts: dict[str, str]) -> dict:
     """Returns {"ok": True, "bytes": {output: size}, "shots": [[start_ms, end_ms], ...], "width", "height", "motion" (video or GIF only)},
     for "measure" {"ok": True, "motion": `motion_from` or None},
-    for `describe` {"ok": True, "looks": {look: 0..1}, "seen": [tag, ...], "boards": {board: 0..1}, "embedding": [768 numbers],
-    "reading": {description, boards, sure} or None}, or {"ok": False, "error": words for the person}."""
+    for `describe` {"ok": True, "looks": {look: 0..1}, "seen": [tag, ...], "boards": {board: 0..1}, "subjects": {subject: 0..1},
+    "embedding": [768 numbers], "reading": {description, subject, angle, sure, agrees} or None}, or {"ok": False, "error": words for the person}."""
     with tempfile.TemporaryDirectory(prefix="mumoo-prepare-") as name:
         directory = Path(name)
         file = directory / "source"
@@ -728,3 +791,16 @@ def motions(jobs: str, results: str) -> None:
         out[item["id"]] = answer.get("motion") if isinstance(answer, dict) and answer.get("ok") else (answer.get("error") if isinstance(answer, dict) else str(answer))
     Path(results).write_text(json.dumps(out))
     print(f"{sum(isinstance(value, (int, float)) for value in out.values())} of {len(items)} clips measured")
+
+
+@app.local_entrypoint()
+def describes(jobs: str, results: str) -> None:
+    """Looks at library items again with the current models: `jobs` is a JSON file of [{id, source}] (links that already expire),
+    `results` where {id: describe's answer | words} is written. Run by creative/scripts/reread-library.mjs."""
+    items = json.loads(Path(jobs).read_text())
+    answers = prepare.starmap([("describe", storage_link(item["source"]), {}) for item in items], return_exceptions=True)
+    out = {}
+    for item, answer in zip(items, answers):
+        out[item["id"]] = answer if isinstance(answer, dict) and answer.get("ok") else (answer.get("error") if isinstance(answer, dict) else str(answer))
+    Path(results).write_text(json.dumps(out))
+    print(f"{sum(isinstance(value, dict) for value in out.values())} of {len(items)} items described")

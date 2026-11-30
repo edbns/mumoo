@@ -548,6 +548,9 @@ const NOT_SEEN = {};
 
 /** The most pictures one reel is edited from (the cart, Learning and the cloud worker take no more). */
 export const REEL_MOST = 12;
+/** The most of a reel's clips (or stills) that show one subject (`subjects.ts`): this share of them, and never fewer than two. */
+const SUBJECT_SHARE = 0.4;
+const SUBJECT_MOST = 2;
 /** A reel of stills alone (footage with no clip) is shorter: it is a slideshow however it is cut. */
 const STILLS_ONLY_MOST = 8;
 
@@ -583,9 +586,16 @@ function footageReel(library: readonly LibraryPicture[], groups: readonly (reado
     const reach = Math.min(length, perHand);
     const span = unseen.length >= reach / 2 ? Math.min(reach, Math.max(count, unseen.length)) : reach;
     const picked: LibraryPicture[] = [];
+    const most = Math.max(SUBJECT_MOST, Math.ceil(count * SUBJECT_SHARE));
+    const full = (item: LibraryPicture) => Boolean(item.subject) && picked.filter(other => other.subject === item.subject).length >= most;
     for (let k = 0; picked.length < count; k++) {
       let at = (place + k * hand) % span;
       while (picked.includes(order[at])) at = (at + 1) % length;
+      // One subject never fills the reel while the footage has others: the next clip that shows something else takes its place.
+      for (let step = 1; full(order[at]) && step < length; step++) {
+        const next = (at + step) % length;
+        if (!picked.includes(order[next]) && !full(order[next])) { at = next; break; }
+      }
       picked.push(order[at]);
     }
     return picked;

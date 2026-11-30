@@ -223,6 +223,9 @@ const cases = {
   pinPastTheReel: [card({ reel: reelOf({}, { kind: 'clip' }), reelPins: [{ atMs: 3000, endMs: 4500, asset: 2 }] }), false],
   pinWithALink: [card({ reel: reelOf({}, { kind: 'clip' }), reelPins: [{ atMs: 3000, endMs: 4500, asset: 1, url: R2 }] }), false],
   pinsWithoutAReel: [card({ reelPins: [{ atMs: 3000, endMs: 4500, asset: 0 }] }), false],
+  mixedBySubject: [card({ reel: reelOf({ subject: 'city_street', angle: 'aerial' }, { kind: 'clip', subject: 'crowd_party', angle: 'close-up' }) }), true],
+  subjectNotAWord: [card({ reel: reelOf({ subject: '<script>' }, {}) }), false],
+  angleNotAString: [card({ reel: reelOf({ angle: 3 }, {}) }), false],
 };
 
 const python = spawnSync('python3', ['-c', 'import modal'], { encoding: 'utf8' });

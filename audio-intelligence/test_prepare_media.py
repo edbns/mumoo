@@ -1,8 +1,8 @@
 import unittest
 
 from modal_prepare_media_staging import (
-    BOARD_SCENES, LOOKS, READER_ASK, SEEN_WORDS, asked, boards_from, looks_from, motion_from, opening_dark_ms, reading_from, seen_from, shots_from,
-    size_from, strength,
+    ANGLES, BOARD_SCENES, LOOKS, READER_ASK, SEEN_WORDS, SUBJECT_SCENES, asked, boards_from, checked, looks_from, motion_from, opening_dark_ms,
+    reading_from, seen_from, shots_from, size_from, strength, subjects_from,
 )
 
 
@@ -93,25 +93,50 @@ class Seeing(unittest.TestCase):
 
 class Reading(unittest.TestCase):
     def test_the_answer_is_read_from_its_json_even_with_words_around_it(self):
-        answer = 'Sure! {"description": "A woman  dancing under a bridge on a beach at sunset.", "boards": ["sunset-coast"], "sure": true}'
-        self.assertEqual(reading_from(answer), {"description": "A woman dancing under a bridge on a beach at sunset.", "boards": ["sunset-coast"], "also": [], "sure": True})
+        answer = 'Sure! {"angle": "wide", "subject": "dancers", "description": "A woman  dancing under a bridge on a beach at sunset.", "sure": true}'
+        self.assertEqual(reading_from(answer), {"description": "A woman dancing under a bridge on a beach at sunset.", "subject": "dancers", "angle": "wide", "sure": True})
 
-    def test_only_known_boards_at_most_two_and_sure_only_when_said(self):
-        answer = '{"description": "A pole dancer in red light.", "boards": ["intimate-velvet", "nightclub", "intimate-velvet", "rave-warehouse", "luxury-flex"]}'
-        self.assertEqual(reading_from(answer), {"description": "A pole dancer in red light.", "boards": ["intimate-velvet", "rave-warehouse"], "also": [], "sure": False})
+    def test_an_unknown_subject_is_other_and_never_sure_an_unknown_angle_is_none(self):
+        answer = '{"angle": "drone", "subject": "motorbikes", "description": "A city from above at night.", "sure": true}'
+        self.assertEqual(reading_from(answer), {"description": "A city from above at night.", "subject": "other", "angle": None, "sure": False})
 
-    def test_also_is_other_known_boards_at_most_three(self):
-        answer = '{"description": "A neon arcade.", "boards": ["night-neon"], "also": ["night-neon", "intimate-velvet", "disco", "intimate-velvet", "rave-warehouse", "main-stage", "horizon-soul", "pop-studio"]}'
-        self.assertEqual(reading_from(answer)["also"], ["intimate-velvet", "rave-warehouse", "horizon-soul"])
+    def test_a_cut_off_answer_still_gives_its_fields(self):
+        answer = '```json\n{"description": "A crowd at a concert under red light.", "angle": "wide", "subject": "crowd_party", "sure": tr'
+        self.assertEqual(reading_from(answer), {"description": "A crowd at a concert under red light.", "subject": "crowd_party", "angle": "wide", "sure": False})
 
     def test_nothing_usable_is_none(self):
         self.assertIsNone(reading_from("I cannot tell."))
-        self.assertIsNone(reading_from('{"boards": "rave-warehouse"'))
-        self.assertIsNone(reading_from('{"boards": ["nightclub"]}'))
+        self.assertIsNone(reading_from('{"angle": "wide"'))
+        self.assertIsNone(reading_from('{"subject": "nightclub"}'))
+        self.assertEqual(reading_from('{"subject": "nature"}')["subject"], "nature")
 
-    def test_the_reader_is_told_every_board(self):
+    def test_the_reader_is_told_every_subject_and_angle_and_no_board(self):
+        for subject in SUBJECT_SCENES:
+            self.assertIn(f"- {subject}: ", READER_ASK)
+        for angle in ANGLES:
+            self.assertIn(angle, READER_ASK)
         for board, (scene, _) in BOARD_SCENES.items():
-            self.assertIn(f"- {board}: {scene}", READER_ASK)
+            self.assertNotIn(board, READER_ASK)
+            self.assertNotIn(scene, READER_ASK)
+        for word in ("motorbike", "motorcycle", "supercar", "DJ"):
+            self.assertNotIn(word, READER_ASK)
+
+
+class Subjects(unittest.TestCase):
+    def test_a_subject_is_the_best_of_its_phrases_and_other_is_never_asked(self):
+        odds = {phrase: 0.001 for phrases in SUBJECT_SCENES.values() for phrase in phrases} | {"a motorcycle": 0.3}
+        self.assertEqual(subjects_from(odds), {"vehicles": 1.0})
+        self.assertIn("__subject:a motorcycle", asked())
+
+    def test_the_reader_is_doubted_only_when_siglip_clearly_sees_something_else(self):
+        reading = {"description": "A rider on a motorcycle at sunset.", "subject": "people_fashion", "angle": "wide", "sure": True}
+        self.assertFalse(checked(reading, {"vehicles": 0.75, "action_sports": 0.5})["agrees"], "a rider called a portrait")
+        self.assertTrue(checked(reading, {"vehicles": 0.75, "people_fashion": 0.2})["agrees"], "seen a little")
+        self.assertTrue(checked(reading, {"a": 0.9, "b": 0.9, "c": 0.9, "people_fashion": 0.25})["agrees"])
+        self.assertTrue(checked(reading, {"nature": 0.4})["agrees"], "nothing else clearly seen")
+        self.assertTrue(checked({**reading, "subject": "objects_detail"}, {})["agrees"], "SigLIP sees nothing: no doubt")
+        self.assertTrue(checked({**reading, "subject": "other"}, {"vehicles": 0.9})["agrees"])
+        self.assertIsNone(checked(None, {}))
 
 
 if __name__ == "__main__":

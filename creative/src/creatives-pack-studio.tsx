@@ -282,8 +282,9 @@ export function CreativesPackStudio({
     const sources = (ids ?? []).flatMap((id): ReelSource[] => {
       const item = libraryItem(id);
       if (!item) return [];
-      if (item.kind === 'photo') return [{ id, kind: 'photo', url: item.url }];
-      return item.motionUrl ? [{ id, kind: 'clip', url: item.motionUrl, ...(item.shots ? { shots: item.shots } : {}), ...(item.url ? { poster: item.url } : {}), ...(item.smallUrl ? { small: item.smallUrl } : {}) }] : [];
+      const mix = { ...(item.subject ? { subject: item.subject } : {}), ...(item.angle ? { angle: item.angle } : {}) };
+      if (item.kind === 'photo') return [{ id, kind: 'photo', url: item.url, ...mix }];
+      return item.motionUrl ? [{ id, kind: 'clip', url: item.motionUrl, ...(item.shots ? { shots: item.shots } : {}), ...(item.url ? { poster: item.url } : {}), ...(item.smallUrl ? { small: item.smallUrl } : {}), ...mix }] : [];
     });
     return sources.length >= 2 ? { reel: sources } : undefined;
   };

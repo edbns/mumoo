@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { GENRES } from '../genres';
 import { BOARDS, BOARD_MIN } from '../boards';
+import { ANGLES, ANGLE_NAMES, SUBJECTS, SUBJECT_NAMES } from '../subjects';
 import { themesFor } from '../genre-guide';
 import {
   AlreadyInLibrary, changeItem, deleteItem, deleteTag, loadLibrary, uploadFile,
@@ -226,6 +227,8 @@ function Panel({ item, pool, onClose, onPlay, onSave, onDelete }: {
   const [subGenre, setSubGenre] = useState(item.subGenre ?? '');
   const [boards, setBoards] = useState(item.boards);
   const [note, setNote] = useState(item.note);
+  const [subject, setSubject] = useState(item.subject ?? '');
+  const [angle, setAngle] = useState(item.angle ?? '');
   const [newTag, setNewTag] = useState('');
   const [error, setError] = useState('');
   useClosesOnEscape(onClose);
@@ -233,10 +236,14 @@ function Panel({ item, pool, onClose, onPlay, onSave, onDelete }: {
   // Another item was chosen: start from its values.
   useEffect(() => {
     setTags(item.tags); setGenre(item.genre ?? ''); setSubGenre(item.subGenre ?? ''); setBoards(item.boards); setNote(item.note); setNewTag(''); setError('');
+    setSubject(item.subject ?? ''); setAngle(item.angle ?? '');
   }, [item.id]);
 
   const same = (a: string[], b: string[]) => a.length === b.length && a.every(value => b.includes(value));
-  const dirty = !same(tags, item.tags) || !same(boards, item.boards) || genre !== (item.genre ?? '') || subGenre !== (item.subGenre ?? '') || note !== item.note;
+  const subjectChanged = subject !== (item.subject ?? '');
+  const angleChanged = angle !== (item.angle ?? '');
+  const dirty = !same(tags, item.tags) || !same(boards, item.boards) || genre !== (item.genre ?? '') || subGenre !== (item.subGenre ?? '') || note !== item.note
+    || subjectChanged || angleChanged;
   const toggle = (list: string[], value: string, limit: number) => list.includes(value) ? list.filter(entry => entry !== value) : list.length < limit ? [...list, value] : list;
   const group = GENRES.find(entry => entry.name === genre);
   const poolNames = pool.map(entry => entry.name);
@@ -259,7 +266,10 @@ function Panel({ item, pool, onClose, onPlay, onSave, onDelete }: {
     setError(''); setTags(list => list.includes(tag) ? list : [...list, tag]); setNewTag('');
   }
 
-  const save = (status?: 'approved' | 'hidden') => onSave({ tags, genre, subGenre: genre ? subGenre : '', boards, note, ...(status && { status }) });
+  const save = (status?: 'approved' | 'hidden') => onSave({
+    tags, genre, subGenre: genre ? subGenre : '', boards, note, ...(status && { status }),
+    ...(subjectChanged && subject && { subject }), ...(angleChanged && angle && { angle }),
+  });
   const remove = () => { if (window.confirm('Delete this file for good? It is removed from storage and cannot be undone.')) onDelete(); };
 
   return <SidePanel label="Edit item" onClose={onClose}>
@@ -288,6 +298,17 @@ function Panel({ item, pool, onClose, onPlay, onSave, onDelete }: {
         {BOARDS.map(board => <Chip key={board.id} on={boards.includes(board.id)} title={board.hunt}
           onClick={() => setBoards(list => list.includes(board.id) ? list.filter(id => id !== board.id) : [...list, board.id])}>
           {board.name}{!boards.includes(board.id) && (boards.length ? item.also : item.suggestion?.boards ?? []).includes(board.id) ? ' · suggested' : ''}</Chip>)}
+      </div>
+    </fieldset>
+
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        What it shows · mixes the videos{item.subjectDoubted && !subjectChanged ? ' · worth a check' : ''}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {SUBJECTS.map(id => <Chip key={id} on={subject === id} onClick={() => setSubject(id)}>{SUBJECT_NAMES[id]}</Chip>)}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {ANGLES.map(id => <Chip key={id} on={angle === id} onClick={() => setAngle(id)}>{ANGLE_NAMES[id]}</Chip>)}
       </div>
     </fieldset>
 
@@ -864,6 +885,8 @@ function AlsoTray({ items, only, onSaved, onOpen }: { items: LibraryItem[]; only
 }
 
 const NO_BOARD = '__none__';
+/** In the board filter: the items whose subject our two models disagree on (`subjectDoubted`). */
+const SUBJECT_CHECK = '__subject__';
 
 /** An item's link works for 15 minutes: within this, a card keeps the one it shows, so asking the library again does not reload every picture. */
 const KEEP_LINKS_MS = 10 * 60 * 1000;
@@ -893,6 +916,8 @@ const changed = (item: LibraryItem, change: Change): LibraryItem => ({
   ...(change.boards && { boards: change.boards, suggestion: change.boards.length ? null : item.suggestion }),
   ...(change.notBoards && { notBoards: change.notBoards }),
   ...(change.note !== undefined && { note: change.note }),
+  ...(change.subject && { subject: change.subject, subjectSet: true, subjectDoubted: false }),
+  ...(change.angle && { angle: change.angle, subjectSet: true, subjectDoubted: false }),
   ...(change.genre !== undefined && { genre: change.genre || null, subGenre: change.genre ? change.subGenre || null : null }),
 });
 
@@ -951,7 +976,7 @@ export function LibraryView({ initialStatus, onChanged }: { initialStatus?: Stat
   /** Not on a board and not hidden: what the tray sorts. A hidden item without a board is found under "Every item". */
   const unsorted = items.filter(item => !item.boards.length && item.status !== 'hidden');
   const sorting = board === NO_BOARD;
-  const boardFits = (item: LibraryItem) => !board || item.boards.includes(board);
+  const boardFits = (item: LibraryItem) => !board || (board === SUBJECT_CHECK ? item.subjectDoubted : item.boards.includes(board));
   const shown = items.filter(item => (status === 'all' || item.status === status) && boardFits(item));
   const count = (value: StatusFilter) => value === 'all' ? items.length : items.filter(item => item.status === value).length;
   const open = items.find(item => item.id === openId) ?? null;
@@ -1033,12 +1058,13 @@ export function LibraryView({ initialStatus, onChanged }: { initialStatus?: Stat
         className="ml-auto rounded-[var(--radius-control)] bg-card px-3 py-1.5 text-sm shadow-sm outline-ring focus-visible:outline-2">
         <option value="">Any board ({items.length})</option>
         {BOARDS.map(entry => <option key={entry.id} value={entry.id}>{entry.name} ({items.filter(item => item.boards.includes(entry.id)).length})</option>)}
+        <option value={SUBJECT_CHECK}>What it shows, worth a check ({items.filter(item => item.subjectDoubted).length})</option>
       </select>
     </div>
     {notice && <p role="alert" className="m-0 flex items-center justify-between gap-3 rounded-[var(--radius-control)] bg-red-50 px-4 py-2 text-sm text-destructive">
       {notice}<button type="button" className="bg-transparent p-0 text-xs font-medium text-destructive underline-offset-4 hover:underline" onClick={() => setNotice('')}>Dismiss</button></p>}
     {library && sorting && <Boards items={items} chosen={board} onChoose={setBoard} />}
-    {library && board && board !== NO_BOARD && <AlsoTray items={items} only={board} onOpen={setOpenId} onSaved={merge} />}
+    {library && board && board !== NO_BOARD && board !== SUBJECT_CHECK && <AlsoTray items={items} only={board} onOpen={setOpenId} onSaved={merge} />}
     {sorting && library ? <>
       <SortTray items={unsorted} filed={items.length - items.filter(item => !item.boards.length).length} onOpen={setOpenId} onFiled={merge} />
       <AlsoTray items={items} onOpen={setOpenId} onSaved={merge} />

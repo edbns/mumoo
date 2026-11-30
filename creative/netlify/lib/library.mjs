@@ -4,6 +4,7 @@ import { db } from './person.mjs';
 import { askPrepare, startPrepare } from './prepare.mjs';
 import { APART_BOARDS, BOARDS } from './boards.mjs';
 import { alsoFits, suggestBoards } from './board-suggest.mjs';
+import { ANGLES, SUBJECTS } from './subjects.mjs';
 import { jpegColours } from './colours.mjs';
 import { deleteObject, getObject, objectSize, signedDownload, signedUpload } from './storage.mjs';
 
@@ -84,7 +85,7 @@ const COLOUR_TRIES = 3;
 /** A file whose upload never finished is of no use after this long. */
 const STALE_MS = 60 * 60 * 1000;
 
-/** Still to be looked at by our models (for its looks, likeness and the reader's board), so the admin page asks again soon. */
+/** Still to be looked at by our models (for its looks, likeness and the reader's subject), so the admin page asks again soon. */
 const looking = (row) => row.arrived && !row.problem && (!row.ready || (unread(row) && row.look_tries < LOOK_TRIES));
 /** Not yet fully looked at: no looks, no likeness, or no word from the reader (which may have been too busy: it is asked again). */
 const unread = (row) => row.looks === null || row.embedding === null || row.reading === null;
@@ -118,6 +119,12 @@ const asItem = async (row, suggestion = null, also = []) => ({
   looking: looking(row),
   /** The reader's sentence about it, and the board our models suggest while it is on none (`board-suggest.mjs`). */
   seenAs: row.reading?.description || null,
+  /** What it mainly shows and how it was shot (`subjects.mjs`): read by the reader, or set by the admin (`subjectSet`). `subjectDoubted`
+   * when SigLIP does not see the subject the reader named, so the admin checks it. */
+  subject: row.subject ?? null,
+  angle: row.angle ?? null,
+  subjectSet: row.subject_set === true,
+  subjectDoubted: row.subject_set !== true && row.subject_agrees === false,
   suggestion,
   /** Once it is on a board, the other boards our models say it would also fit (`alsoFits`): one picture can serve several. */
   also,
@@ -230,20 +237,32 @@ export function described(done) {
   const boardOdds = Object.fromEntries(BOARDS.flatMap(board => (Number.isFinite(odds[board]) ? [[board, Math.min(1, Math.max(0, odds[board]))]] : [])));
   const embedding = Array.isArray(done.embedding) && done.embedding.length >= 64 && done.embedding.length <= 4096 && done.embedding.every(Number.isFinite) ? done.embedding : null;
   const said = done.reading && typeof done.reading === 'object' ? done.reading : null;
-  const known = (list, most, not = []) => (Array.isArray(list) ? [...new Set(list)].filter(board => BOARDS.includes(board) && !not.includes(board)).slice(0, most) : []);
-  const boards = known(said?.boards, 2);
+  const subject = SUBJECTS.includes(said?.subject) ? said.subject : null;
   const reading = said && {
     description: typeof said.description === 'string' ? said.description.trim().slice(0, 200) : '',
-    boards,
-    also: known(said.also, 3, boards),
-    sure: said.sure === true,
+    subject,
+    angle: ANGLES.includes(said.angle) ? said.angle : null,
+    sure: said.sure === true && subject !== null,
+    agrees: typeof said.agrees === 'boolean' ? said.agrees : null,
   };
-  return { looks, seen, boardOdds, embedding, reading: reading && (reading.description || reading.boards.length) ? reading : null };
+  return { looks, seen, boardOdds, embedding, reading: reading && (reading.description || reading.subject) ? reading : null };
+}
+
+/** Writes what the worker said of an item; a subject or angle the admin set is kept. */
+export async function saveDescribed(id, done) {
+  const { looks, seen, boardOdds, embedding, reading } = described(done);
+  await db()`
+    update library_items set looks = ${JSON.stringify(looks)}::jsonb, seen = ${seen}, board_odds = ${JSON.stringify(boardOdds)}::jsonb,
+      embedding = ${embedding}, reading = ${reading && JSON.stringify(reading)}::jsonb, prepare_job = null,
+      subject = case when subject_set then subject else ${reading?.subject ?? null} end,
+      angle = case when subject_set then angle else ${reading?.angle ?? null} end,
+      subject_agrees = ${reading?.agrees ?? null}
+    where id = ${id}`;
 }
 
 /**
  * A ready item (a photo after its cut-out) is looked at once by our models: how strongly it shows each look the brain asks for, tags to
- * suggest, its likeness and how much it looks like each board, and the reader's sentence and board. A clip is looked at in its prepared copy.
+ * suggest, its likeness and how much it looks like each board, the reader's sentence, subject and camera angle. A clip is looked at in its prepared copy.
  * An item they cannot read is tried three times and then left as it is. Never throws.
  */
 async function lookAt(row) {
@@ -252,13 +271,7 @@ async function lookAt(row) {
     if (row.prepare_job && row.prepare_job !== 'starting') {
       const answer = await askPrepare(row.prepare_job);
       if (answer.failed) await sql`update library_items set prepare_job = null where id = ${row.id}`;
-      else if (answer.done) {
-        const { looks, seen, boardOdds, embedding, reading } = described(answer.done);
-        await sql`
-          update library_items set looks = ${JSON.stringify(looks)}::jsonb, seen = ${seen}, board_odds = ${JSON.stringify(boardOdds)}::jsonb,
-            embedding = ${embedding}, reading = ${reading && JSON.stringify(reading)}::jsonb, prepare_job = null
-          where id = ${row.id}`;
-      }
+      else if (answer.done) await saveDescribed(row.id, answer.done);
       return;
     }
     const [claimed] = await sql`
@@ -330,7 +343,7 @@ export async function listLibrary() {
   const rows = await sql`
     select id, kind, content_type, bytes, status, attitudes, tags, genre, sub_genre, source_note, cleared_by, cleared_at, arrived, created_at, ready,
       prepare_job, shots, problem, prepare_at, cutout, cutout_tries, width, height, looks, seen, look_tries, boards, board_odds, reading, not_boards,
-      colours, colour_tries, small, embedding is not null as embedded
+      colours, colour_tries, small, subject, angle, subject_agrees, subject_set, embedding is not null as embedded
     from library_items where arrived order by created_at desc limit ${LIBRARY_MAX}`;
   const unread = rows.filter(row => row.embedded && !embeddings.has(row.id)).map(row => row.id);
   if (unread.length) for (const row of await sql`select id, embedding from library_items where id = any (${unread}::uuid[])`) embeddings.set(row.id, row.embedding);
@@ -395,14 +408,26 @@ function readTags(value) {
 }
 
 /**
- * Changes an item: any of status, attitudes, tags, genre, subGenre, boards, notBoards, note. Returns the item, null when it is not
+ * Changes an item: any of status, attitudes, tags, genre, subGenre, boards, notBoards, note, subject, angle (either one set by the admin
+ * stays, whatever a later reading says). Returns the item, null when it is not
  * there, or { refused } with a reason in words.
  */
 export async function changeItem(id, change) {
   const sql = db();
   const [row] = await sql`select * from library_items where id = ${id} and arrived`;
   if (!row) return null;
-  const next = { status: row.status, attitudes: row.attitudes, tags: row.tags, genre: row.genre, subGenre: row.sub_genre, boards: row.boards ?? [], notBoards: row.not_boards ?? [], note: row.source_note };
+  const next = { status: row.status, attitudes: row.attitudes, tags: row.tags, genre: row.genre, subGenre: row.sub_genre, boards: row.boards ?? [], notBoards: row.not_boards ?? [], note: row.source_note,
+    subject: row.subject, angle: row.angle, subjectSet: row.subject_set };
+  if ('subject' in change) {
+    if (!SUBJECTS.includes(change.subject)) return { refused: 'Choose what it shows from the list.' };
+    next.subject = change.subject;
+    next.subjectSet = true;
+  }
+  if ('angle' in change) {
+    if (!ANGLES.includes(change.angle)) return { refused: 'Choose how it was shot from the list.' };
+    next.angle = change.angle;
+    next.subjectSet = true;
+  }
   for (const field of ['boards', 'notBoards']) {
     if (!(field in change)) continue;
     const list = Array.isArray(change[field]) ? [...new Set(change[field])] : null;
@@ -437,7 +462,8 @@ export async function changeItem(id, change) {
   for (const tag of next.tags) await sql`insert into library_tags (name) values (${tag}) on conflict do nothing`;
   const [item] = await sql`
     update library_items set status = ${next.status}, attitudes = ${next.attitudes}, tags = ${next.tags},
-      genre = ${next.genre}, sub_genre = ${next.subGenre}, boards = ${next.boards}, not_boards = ${next.notBoards}, source_note = ${next.note}
+      genre = ${next.genre}, sub_genre = ${next.subGenre}, boards = ${next.boards}, not_boards = ${next.notBoards}, source_note = ${next.note},
+      subject = ${next.subject}, angle = ${next.angle}, subject_set = ${next.subjectSet}
     where id = ${id} returning *`;
   return asItem(item);
 }
@@ -459,7 +485,7 @@ export async function removeItem(id) {
 export async function listApproved() {
   await prepareWaiting();
   // An item on a board kept apart (Memes & Funny) is never used on a song's creatives, even when it is on another board too.
-  const rows = await db()`select id, kind, attitudes, tags, genre, sub_genre, boards, looks, colours, cutout, shots, small, motion from library_items
+  const rows = await db()`select id, kind, attitudes, tags, genre, sub_genre, boards, looks, colours, cutout, shots, small, motion, subject, angle from library_items
     where arrived and ready and status = 'approved' and not (boards && ${APART_BOARDS}::text[]) order by created_at desc limit ${LIBRARY_MAX}`;
   const learned = await learnedCounts();
   return Promise.all(rows.map(async (row) => ({
@@ -474,6 +500,8 @@ export async function listApproved() {
     ...(row.colours ? { colours: { palette: row.colours.palette, lightness: row.colours.lightness, saturation: row.colours.saturation, contrast: row.colours.contrast } } : {}),
     ...(learned.has(row.id) ? learned.get(row.id) : {}),
     ...(row.motion !== null && row.motion !== undefined ? { motion: row.motion } : {}),
+    ...(row.subject ? { subject: row.subject } : {}),
+    ...(row.angle ? { angle: row.angle } : {}),
     url: await signedDownload(row.kind === 'photo' ? keyOf(row.id) : posterKey(row.id), null, LIBRARY_LINK_SECONDS),
     ...(row.kind === 'photo' ? (row.cutout ? { cutoutUrl: await signedDownload(cutoutKey(row.id), null, LIBRARY_LINK_SECONDS) } : {}) : { motionUrl: await signedDownload(motionKey(row.id), null, LIBRARY_LINK_SECONDS), ...(row.small ? { smallUrl: await signedDownload(smallKey(row.id), null, LIBRARY_LINK_SECONDS) } : {}), ...(row.shots ? { shots: row.shots } : {}) }),
   })));
@@ -574,13 +602,14 @@ export async function learnedShelf() {
  * queues and runs in chunks) and, for a clip, its shots. Null for an id that is not an approved, ready item, so a reel is never drawn with a hole.
  */
 export async function libraryReel(ids) {
-  const rows = await db()`select id, kind, shots from library_items where id = any(${ids}::uuid[]) and arrived and ready and status = 'approved'`;
+  const rows = await db()`select id, kind, shots, subject, angle from library_items where id = any(${ids}::uuid[]) and arrived and ready and status = 'approved'`;
   const found = new Map(rows.map((row) => [row.id, row]));
   return Promise.all(ids.map(async (id) => {
     const row = found.get(id);
     if (!row) return null;
-    if (row.kind === 'photo') return { kind: 'photo', url: await signedDownload(keyOf(id), null, 1800) };
-    return { kind: 'clip', url: await signedDownload(motionKey(id), null, 1800), ...(row.shots ? { shots: row.shots } : {}) };
+    const mix = { ...(row.subject ? { subject: row.subject } : {}), ...(row.angle ? { angle: row.angle } : {}) };
+    if (row.kind === 'photo') return { kind: 'photo', url: await signedDownload(keyOf(id), null, 1800), ...mix };
+    return { kind: 'clip', url: await signedDownload(motionKey(id), null, 1800), ...(row.shots ? { shots: row.shots } : {}), ...mix };
   }));
 }
 

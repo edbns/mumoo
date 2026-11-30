@@ -25,7 +25,7 @@ const pinsFit = (pins, length) => Array.isArray(pins) && pins.length <= PINS_MOS
   Number.isFinite(pin?.atMs) && Number.isFinite(pin?.endMs) && pin.atMs >= 0 && pin.endMs >= pin.atMs && pin.endMs <= 120_000
   && Number.isInteger(pin.asset) && pin.asset >= 0 && pin.asset < length);
 
-/** The reel as the worker takes it: `[{ kind, url, shots? }]`, from what the library returned for each id. */
+/** The reel as the worker takes it: `[{ kind, url, shots?, subject?, angle? }]`, from what the library returned for each id. */
 export function reelFrom(found) {
-  return found.map(({ kind, url, shots }) => ({ kind, url, ...(shots ? { shots } : {}) }));
+  return found.map(({ kind, url, shots, subject, angle }) => ({ kind, url, ...(shots ? { shots } : {}), ...(subject ? { subject } : {}), ...(angle ? { angle } : {}) }));
 }

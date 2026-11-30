@@ -27,6 +27,9 @@ export type LibraryItem = {
   /** The reader's sentence about it, and the board(s) suggested while it is on none: sure ones can be filed as a group. */
   seenAs: string | null;
   suggestion: { boards: string[]; sure: boolean } | null;
+  /** What it mainly shows and how it was shot (`subjects.ts`), so the Director mixes reels by them: read by the reader, or set by the
+   * admin (`subjectSet`, then kept). `subjectDoubted`: our second model does not see what the reader named, so it is worth a look. */
+  subject: string | null; angle: string | null; subjectSet: boolean; subjectDoubted: boolean;
   /** Once it is on a board: the other boards our models say it would also fit, best first. */
   also: string[];
   /** Its main colours, largest first, once measured: matched to the colours of a song's genre. */
@@ -151,7 +154,7 @@ export const loadProblems = () => adminFetch<{ problems: Problem[]; unseen: numb
 export const markProblemSeen = (problem: number) => adminFetch<{ problems: Problem[]; unseen: number }>(`problems?id=${problem}`, { method: 'PATCH' });
 export const markAllSeen = () => adminFetch<{ problems: Problem[]; unseen: number }>('problems?all=1', { method: 'PATCH' });
 
-export type Change = Partial<{ status: 'approved' | 'hidden'; attitudes: string[]; tags: string[]; genre: string; subGenre: string; boards: string[]; notBoards: string[]; note: string }>;
+export type Change = Partial<{ status: 'approved' | 'hidden'; attitudes: string[]; tags: string[]; genre: string; subGenre: string; boards: string[]; notBoards: string[]; note: string; subject: string; angle: string }>;
 export const changeItem = (item: string, change: Change) => adminFetch<{ item: LibraryItem; tags: TagCount[] }>(`library?${id(item)}`, json('PATCH', change));
 export const deleteItem = (item: string) => adminFetch<{ removed: string; tags: TagCount[] }>(`library?${id(item)}`, { method: 'DELETE' });
 export const deleteTag = (name: string) => adminFetch<Library>(`library?tag=${encodeURIComponent(name)}`, { method: 'DELETE' });

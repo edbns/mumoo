@@ -2,7 +2,8 @@
  * The Director. It edits a 15-second reel out of pictures, video clips and GIFs, the way an editor cuts to a song:
  * where the music is hard the cuts come fast and on the beat, where it is soft they breathe and land on the bar;
  * it opens on a moving clip, never shows the same picture twice in a row, leans on video over stills (stills sell
- * less), and plays every clip from the start of one of its shots instead of from a random moment.
+ * less), and plays every clip from the start of one of its shots instead of from a random moment. It mixes by what each picture shows
+ * (`subjects.ts`): never one subject twice running, never one camera angle three times running, opening wide or from above when it can.
  *
  * Like every plan in the pack it is a pure function of (assets, music, seed): the shelf preview in the browser and
  * the cloud render make exactly the same edit.
@@ -11,8 +12,10 @@ import { SLOW_DRIVE, type PresetRhythm } from './edit-presets';
 
 export type Shot = readonly [startMs: number, endMs: number];
 
+/** What a picture shows and how it was shot (`subjects.ts`), when the library knows. */
+export type ReelMix = { subject?: string; angle?: string };
 /** What the director is given: a still, or a clip with the shots found when it was prepared. */
-export type ReelAsset = { kind: 'photo' } | { kind: 'clip'; shots: readonly Shot[] };
+export type ReelAsset = ({ kind: 'photo' } | { kind: 'clip'; shots: readonly Shot[] }) & ReelMix;
 
 export type Segment = {
   /** When in the song this piece starts, and where it ends. */
@@ -345,6 +348,7 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
   const photos = shuffled(playable.filter(({ asset }) => asset.kind === 'photo').map(({ index }) => index), next);
   const stills = allClips.length ? stillCuts(times, durationMs, Math.min(REEL_STILLS, photos.length)) : null;
   const cursor = { clip: 0, photo: 0 };
+  const played = { clip: new Set<number>(), photo: new Set<number>() };
   // Each clip's pieces, shuffled once, and how far through them the edit has played.
   const playlist = new Map<number, { pieces: Shot[]; used: number }>();
   for (const index of allClips) {
@@ -363,12 +367,15 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
     let asset: number;
     if (pinned.has(k)) asset = pinned.get(k)!;
     else {
-      asset = pool[cursor[kind] % pool.length];
-      cursor[kind] += 1;
-      if (asset === previous && pool.length > 1) {
-        asset = pool[cursor[kind] % pool.length];
-        cursor[kind] += 1;
-      }
+      const round = played[kind];
+      if (round.size >= pool.length) round.clear();
+      const places = Array.from({ length: pool.length }, (_, step) => (cursor[kind] + step) % pool.length)
+        .filter(at => pool[at] !== previous || pool.length === 1);
+      const free = places.filter(at => !round.has(pool[at]));
+      const at = mixedPick(free.length ? free : places.slice(0, 1), places.filter(place => round.has(pool[place])), pool, assets, segments, k === 0);
+      asset = pool[at];
+      round.add(asset);
+      cursor[kind] = at + 1;
     }
     previous = asset;
 
@@ -391,6 +398,33 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
   });
   loopBack(segments);
   return segments;
+}
+
+/** Opening angles: a reel opens on the whole scene when it has one. */
+const OPENING_ANGLES = new Set(['aerial', 'wide']);
+
+/**
+ * Of the free places in `pool` (in the order they come round), the first that mixes with the cuts before: not the subject just shown,
+ * not the angle of the last two, and at the opening a wide or aerial one. Each rule gives way, the opening first, when no place keeps it.
+ * Before the angle or the subject gives way, a place already played this round (`again`) may come back: the free ones play on later cuts.
+ */
+function mixedPick(free: readonly number[], again: readonly number[], pool: readonly number[], assets: readonly ReelAsset[], segments: readonly Segment[], opening: boolean): number {
+  const last = segments.at(-1) ? assets[segments.at(-1)!.asset] : undefined;
+  const before = segments.at(-2) ? assets[segments.at(-2)!.asset] : undefined;
+  const sameSubject = (asset: ReelAsset) => Boolean(asset.subject && last?.subject === asset.subject);
+  const thirdAngle = (asset: ReelAsset) => Boolean(asset.angle && last?.angle === asset.angle && before?.angle === asset.angle);
+  const opens = (asset: ReelAsset) => !opening || OPENING_ANGLES.has(asset.angle ?? '');
+  const rules = [
+    (asset: ReelAsset) => opens(asset) && !sameSubject(asset) && !thirdAngle(asset),
+    (asset: ReelAsset) => !sameSubject(asset) && !thirdAngle(asset),
+    (asset: ReelAsset) => !sameSubject(asset),
+  ];
+  const tries: [readonly number[], (asset: ReelAsset) => boolean][] = [[free, rules[0]], [free, rules[1]], [again, rules[1]], [free, rules[2]], [again, rules[2]]];
+  for (const [places, rule] of tries) {
+    const found = places.find(at => rule(assets[pool[at]]));
+    if (found !== undefined) return found;
+  }
+  return free[0];
 }
 
 /**

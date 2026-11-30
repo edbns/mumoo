@@ -33,67 +33,81 @@ test('the filed items most like it vote, the closest the most', () => {
   assert.equal(learnedShares(like(0), []).constructor, Object);
 });
 
-test('reader, SigLIP and the admin\'s own filing agree: a sure suggestion', () => {
-  const item = { id: 'n', embedding: like(0), board_odds: { 'sunset-coast': 0.8 }, reading: { description: 'A beach at sunset.', boards: ['sunset-coast'], sure: true } };
+test('SigLIP and the admin\'s own filing agree: a sure suggestion', () => {
+  const item = { id: 'n', embedding: like(0), board_odds: { 'sunset-coast': 0.8 } };
   assert.deepEqual(suggestBoards(item, many), { boards: ['sunset-coast'], sure: true });
 });
 
-test('the admin\'s taste leads once they have filed enough: the reader alone cannot make it sure', () => {
-  const item = { id: 'n', embedding: like(1), board_odds: {}, reading: { description: 'A crowd at night.', boards: ['street-concrete'], sure: true } };
-  const suggestion = suggestBoards(item, many);
-  assert.equal(suggestion.boards[0], 'rave-warehouse', 'twenty-five filed festival clips outweigh the reader');
-  assert.equal(suggestion.sure, false, 'the reader was sure of another board: not sure');
+test('the admin\'s taste leads once they have filed enough; split look-alikes are not sure', () => {
+  const item = { id: 'n', embedding: like(1), board_odds: { 'street-concrete': 0.9 } };
+  assert.deepEqual(suggestBoards(item, many), { boards: ['rave-warehouse'], sure: true }, 'twenty-five filed festival clips outweigh SigLIP');
+  const split = [...many, ...Array.from({ length: 6 }, (_, at) => ({ id: `s${at}`, embedding: like(7), boards: [at % 2 ? 'live-raw' : 'pop-studio'] }))];
+  assert.equal(suggestBoards({ id: 'n', embedding: like(7), board_odds: {} }, split).sure, false, 'its look-alikes split between two boards');
 });
 
-test('before there is enough filing, the reader and SigLIP decide; an unsure reader is never sure', () => {
-  const item = { id: 'n', embedding: like(5), board_odds: { 'horizon-soul': 0.6, 'sunset-coast': 0.2 }, reading: { description: 'A truck on a dirt road.', boards: ['horizon-soul'], sure: true } };
+test('before there is enough filing, SigLIP decides, and is sure when it sees that board most', () => {
+  const item = { id: 'n', embedding: like(5), board_odds: { 'horizon-soul': 0.6, 'sunset-coast': 0.2 } };
   assert.deepEqual(suggestBoards(item, filedOn(['rave-warehouse'], 1, 3)), { boards: ['horizon-soul'], sure: true });
-  assert.equal(suggestBoards({ ...item, reading: { ...item.reading, sure: false } }, []).sure, false);
+  assert.equal(suggestBoards(item, filedOn(['sunset-coast'], 5, 10)).sure, false, 'ten look-alikes on another board outweigh it');
 });
 
-test('a second board only when it is nearly as strong and named too; nothing to go on is no suggestion', () => {
-  const item = { id: 'n', embedding: like(6), board_odds: { 'horizon-soul': 0.6, 'night-neon': 0.5 }, reading: { description: 'Hands on a piano, black and white.', boards: ['horizon-soul', 'night-neon'], sure: false } };
-  assert.deepEqual(suggestBoards(item, []).boards, ['horizon-soul', 'night-neon']);
-  assert.deepEqual(suggestBoards({ ...item, reading: { ...item.reading, boards: ['horizon-soul'] }, board_odds: { 'night-neon': 0.9 } }, []).boards, ['horizon-soul'],
+test('a second board only when the filing holds it nearly as strongly; nothing to go on is no suggestion', () => {
+  const two = [...many, ...Array.from({ length: 4 }, (_, at) => ({ id: `t${at}`, embedding: like(6), boards: [at % 2 ? 'night-neon' : 'horizon-soul'] }))];
+  assert.deepEqual(suggestBoards({ id: 'n', embedding: like(6), board_odds: {} }, two).boards.sort(), ['horizon-soul', 'night-neon']);
+  assert.deepEqual(suggestBoards({ id: 'n', embedding: like(6), board_odds: { 'horizon-soul': 0.6, 'night-neon': 0.5 } }, []).boards, ['horizon-soul'],
     'SigLIP alone does not add a second board');
-  assert.equal(suggestBoards({ id: 'n', embedding: null, board_odds: null, reading: null }, many), null);
-  assert.equal(suggestBoards({ id: 'f0', ...many[0], board_odds: {}, reading: null }, many).boards[0], 'sunset-coast', 'an item is not its own neighbour, its look-alikes still vote');
+  assert.equal(suggestBoards({ id: 'n', embedding: null, board_odds: null }, many), null);
+  assert.equal(suggestBoards({ id: 'f0', ...many[0], board_odds: {} }, many).boards[0], 'sunset-coast', 'an item is not its own neighbour, its look-alikes still vote');
   assert.ok(SUGGEST.fullyLearned > 0);
 });
 
-test('a filed item also fits the boards the reader names and SigLIP sees, best seen first, never its own or one turned down', () => {
+test('a filed item also fits the boards SigLIP sees and its look-alikes hold, best seen first, never its own or one turned down', () => {
+  const answered = [
+    ...filedOn(['rave-warehouse', 'live-raw'], 1, 3).map(item => ({ ...item, notBoards: [] })),
+    ...filedOn(['rave-warehouse', 'street-concrete'], 1, 2, 10).map(item => ({ ...item, notBoards: [] })),
+  ];
   const item = {
     id: 'n', embedding: like(1), boards: ['rave-warehouse'], not_boards: ['pop-studio'],
-    board_odds: { 'rave-warehouse': 1, 'street-concrete': 0.6, 'live-raw': 0.9, 'night-neon': ALSO.seen - 0.01, 'pop-studio': 0.8 },
-    reading: { description: 'A concert crowd under red lights.', boards: ['rave-warehouse', 'street-concrete'], also: ['live-raw', 'night-neon', 'pop-studio', 'sunset-coast'], sure: true },
+    board_odds: { 'rave-warehouse': 1, 'street-concrete': 0.6, 'live-raw': 0.9, 'night-neon': 0.9, 'pop-studio': 0.8, 'sunset-coast': ALSO.seen - 0.01 },
   };
-  assert.deepEqual(alsoFits(item, []), ['live-raw', 'street-concrete'], 'not Night Drive, Neon & Lo-Fi (SigLIP barely sees it), Pop & Studio (turned down) or Sunset & Coast (not seen)');
-  assert.deepEqual(alsoFits({ ...item, reading: null }, []), []);
+  assert.deepEqual(alsoFits(item, answered), ['live-raw', 'street-concrete'], 'not Night Drive (no look-alike on it), Pop & Studio (turned down) or Sunset & Coast (barely seen)');
+  assert.deepEqual(alsoFits(item, []), []);
 });
 
 test('turning a board down for an item stops it being offered for close look-alikes, not for different ones', () => {
-  const item = { id: 'n', embedding: like(1), boards: ['rave-warehouse'], board_odds: { 'street-concrete': 0.9 }, reading: { boards: ['rave-warehouse'], also: ['street-concrete'] } };
+  const item = { id: 'n', embedding: like(1), boards: ['rave-warehouse'], board_odds: { 'street-concrete': 0.9 } };
+  const on = { id: 'o', embedding: like(1, 3, 0.2), boards: ['street-concrete'], notBoards: [] };
   const twin = { id: 't', embedding: like(1, 2, 0.05), boards: ['rave-warehouse'], notBoards: ['street-concrete'] };
   const far = { id: 'f', embedding: like(4), boards: ['rave-warehouse'], notBoards: ['street-concrete'] };
-  assert.deepEqual(alsoFits(item, [twin]), []);
-  assert.deepEqual(alsoFits(item, [far]), ['street-concrete']);
-  assert.deepEqual(alsoFits(item, [twin, { id: 'y1', embedding: like(1), boards: ['street-concrete'], notBoards: [] }]), ['street-concrete'], 'a closer look-alike put on the board outweighs it');
+  assert.deepEqual(alsoFits(item, [on, twin]), []);
+  assert.deepEqual(alsoFits(item, [on, far]), ['street-concrete']);
+  assert.deepEqual(alsoFits(item, [on, twin, { id: 'y1', embedding: like(1), boards: ['street-concrete'], notBoards: [] }]), ['street-concrete'], 'a closer look-alike put on the board outweighs it');
 });
 
 test('only what we asked the worker for is kept', () => {
   const kept = described({
     looks: { cars: 1 }, seen: ['car', 'Not A Tag!'], boards: { 'night-neon': 0.7, nightclub: 1, 'rave-warehouse': 3 },
     embedding: like(2).concat(Array(120).fill(0)),
-    reading: { description: `  ${'a'.repeat(300)}`, boards: ['night-neon', 'nightclub', 'night-neon', 'intimate-velvet', 'rave-warehouse'], also: ['intimate-velvet', 'disco', 'horizon-soul', 'horizon-soul', 'pop-studio', 'live-raw', 'sunset-coast'], sure: 'yes' },
+    reading: { description: `  ${'a'.repeat(300)}`, subject: 'vehicles', angle: 'aerial', sure: 'yes', agrees: false, boards: ['night-neon'] },
   });
-  assert.deepEqual(kept.reading.also, ['horizon-soul', 'pop-studio', 'live-raw'], 'other known boards only, at most three');
-  assert.deepEqual(described({ reading: { description: 'A car.', boards: ['night-neon'] } }).reading.also, []);
+  assert.deepEqual(kept.reading, { description: 'a'.repeat(200), subject: 'vehicles', angle: 'aerial', sure: false, agrees: false }, 'no boards from the reader');
+  assert.deepEqual(described({ reading: { description: 'A car.', subject: 'motorbikes', angle: 'drone', sure: true } }).reading,
+    { description: 'A car.', subject: null, angle: null, sure: false, agrees: null });
   assert.deepEqual(kept.seen, ['car']);
   assert.deepEqual(kept.boardOdds, { 'night-neon': 0.7, 'rave-warehouse': 1 });
   assert.equal(kept.embedding.length, 128);
-  assert.equal(kept.reading.description.length, 200);
-  assert.deepEqual(kept.reading.boards, ['night-neon', 'intimate-velvet']);
-  assert.equal(kept.reading.sure, false);
-  assert.equal(described({ embedding: [1, 2], reading: { boards: ['nightclub'] } }).embedding, null);
-  assert.equal(described({ reading: { boards: ['nightclub'] } }).reading, null);
+  assert.equal(described({ embedding: [1, 2], reading: { subject: 'nightclub' } }).embedding, null);
+  assert.equal(described({ reading: { subject: 'nightclub' } }).reading, null);
+});
+
+test('the site, the server and the worker name the same subjects and angles', async () => {
+  const { SUBJECTS, ANGLES } = await import('../netlify/lib/subjects.mjs');
+  const site = readFileSync(new URL('../src/subjects.ts', import.meta.url), 'utf8');
+  const listed = (name) => [...site.match(new RegExp(`export const ${name} = \\[([\\s\\S]*?)\\]`))[1].matchAll(/'([a-z_-]+)'/g)].map(match => match[1]);
+  assert.deepEqual(listed('SUBJECTS'), SUBJECTS);
+  assert.deepEqual(listed('ANGLES'), ANGLES);
+  const worker = readFileSync(new URL('../../audio-intelligence/modal_prepare_media_staging.py', import.meta.url), 'utf8');
+  const block = worker.match(/^SUBJECT_SCENES = \{([\s\S]*?)^\}/m)[1];
+  assert.deepEqual([...block.matchAll(/^ {4}"([a-z_]+)": \[/gm)].map(match => match[1]), SUBJECTS);
+  assert.deepEqual(JSON.parse(worker.match(/^ANGLES = (\[.*\])$/m)[1]), ANGLES);
 });

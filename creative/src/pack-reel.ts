@@ -19,6 +19,9 @@ export type ReelSource = {
   url: string;
   /** A clip's shots, in ms of the clip. */
   shots?: readonly Shot[];
+  /** What it shows and how it was shot (`subjects.ts`), so the Director mixes the reel by them. */
+  subject?: string;
+  angle?: string;
   /** A link to a still of the clip. The shelf gives it (see `setReelPreview`); the cloud never does. */
   poster?: string;
   /** A link to the same clip, small (same frames at the same times): what the shelf streams when it has one. The cloud never does. */
@@ -337,7 +340,11 @@ export async function readyToPlay(sources: readonly ReelSource[], stillWanted: (
 }
 
 const assetsOf = (sources: readonly ReelSource[]): ReelAsset[] =>
-  sources.map(item => (item.kind === 'photo' ? { kind: 'photo' } : { kind: 'clip', shots: item.shots ?? [[0, 6000]] }));
+  sources.map((item): ReelAsset => ({
+    ...(item.kind === 'photo' ? { kind: 'photo' as const } : { kind: 'clip' as const, shots: item.shots ?? [[0, 6000]] }),
+    ...(item.subject ? { subject: item.subject } : {}),
+    ...(item.angle ? { angle: item.angle } : {}),
+  }));
 
 /**
  * Fetches, side by side, the files a still card of each of these reels is drawn from: the one picture (two in a dissolve) on at `ms` of its

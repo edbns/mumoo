@@ -265,6 +265,22 @@ test('within a board, the clips that show what the song is about lead every temp
   } finally { await server.close(); }
 });
 
+test('one subject never fills a reel while the board has others: at most two in five of its clips show it', async () => {
+  const { server, pack } = await load();
+  try {
+    const crowd = filed('c', 'block-party', 70, { subject: 'crowd_party' });
+    const rest = ['vehicles', 'dancers', 'city_street'].flatMap(subject => filed(subject[0] + subject[1], 'block-party', 10, { subject }));
+    const rows = ['photography', 'triptych', 'fisheye', 'typewriter', 'thermal', 'riso', 'window', 'silhouette'];
+    const subjectOf = new Map([...crowd, ...rest].map(item => [item.id, item.subject]));
+    for (const row of rows) {
+      const reel = pack.recommendRow(row, profile(), 0, [], [...crowd, ...rest], false, {}, { seed: 's' })[0].reelIds ?? [];
+      const most = Math.max(2, Math.ceil(reel.length * 0.4));
+      assert.ok(reel.length >= 4, row);
+      assert.ok(reel.filter(id => subjectOf.get(id) === 'crowd_party').length <= most, `${row}: ${reel.map(id => subjectOf.get(id)).join(', ')}`);
+    }
+  } finally { await server.close(); }
+});
+
 test('pictures the person has not seen (new uploads) are shared out over every template, not packed into the first ones', async () => {
   const { server, pack } = await load();
   try {

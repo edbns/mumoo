@@ -60,6 +60,7 @@ HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
 # A Director's reel: two to twelve library pictures or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
 REEL_MAX = 12
 REEL_PINS_MAX = 6
+REEL_WORD = re.compile(r"^[a-z][a-z_-]{0,23}$")
 REEL_HOST_SUFFIX = ".r2.cloudflarestorage.com"
 # The kinds of creative the page draws, the Riso ink sets and the Window screens and faces it knows (creative/src/ad-punch.ts, riso-look.ts, window-look.ts, window-deal.ts; a test keeps these in step).
 # The live looks drawn on a picture of Our photography (creative/src/live-look-deal.ts; a test keeps these in step).
@@ -383,7 +384,10 @@ def parse_meta(raw: str) -> dict:
         if not isinstance(reel, list) or not 2 <= len(reel) <= REEL_MAX:
             raise ValueError("reel")
         for entry in reel:
-            if not isinstance(entry, dict) or not {"kind", "url"} <= set(entry) <= {"kind", "url", "shots"} or entry["kind"] not in ("photo", "clip"):
+            if not isinstance(entry, dict) or not {"kind", "url"} <= set(entry) <= {"kind", "url", "shots", "subject", "angle"} or entry["kind"] not in ("photo", "clip"):
+                raise ValueError("reel")
+            # What the picture shows and how it was shot (creative/src/subjects.ts), so the Director mixes the render as it did the preview.
+            if any(key in entry and not (isinstance(entry[key], str) and REEL_WORD.match(entry[key])) for key in ("subject", "angle")):
                 raise ValueError("reel")
             link = urlparse(entry["url"]) if isinstance(entry["url"], str) and len(entry["url"]) <= 3000 else None
             if link is None or link.scheme != "https" or link.username or link.password or link.port or not (link.hostname or "").endswith(REEL_HOST_SUFFIX):

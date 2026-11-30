@@ -191,6 +191,29 @@ test('a restrained song holds each picture longer than a kinetic one', () => {
   }
 });
 
+test('it mixes by what the clips show: never a subject twice running, never one angle three times, opening wide', () => {
+  const clip = (subject, angle) => ({ ...CLIP, subject, angle });
+  const mixed = [clip('crowd_party', 'close-up'), clip('crowd_party', 'medium'), clip('artist_stage', 'close-up'), clip('crowd_party', 'close-up'),
+    clip('city_street', 'aerial'), clip('artist_stage', 'close-up'), clip('dancers', 'wide'), clip('artist_stage', 'medium')];
+  for (const seed of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    const segments = planReel(mixed, MUSIC, seed, DURATION);
+    const shown = segments.slice(0, -1).map(segment => mixed[segment.asset]);
+    assert.ok(['aerial', 'wide'].includes(shown[0].angle), `seed ${seed} opens wide or from above`);
+    shown.forEach((asset, at) => {
+      if (at > 0) assert.notEqual(asset.subject, shown[at - 1].subject, `seed ${seed}, cut ${at}`);
+      if (at > 1) assert.ok(!(asset.angle === shown[at - 1].angle && asset.angle === shown[at - 2].angle), `seed ${seed}, cut ${at}: a third ${asset.angle}`);
+    });
+    assert.equal(new Set(segments.map(segment => segment.asset)).size, mixed.length, `seed ${seed}: every clip still gets its turn`);
+  }
+});
+
+test('one subject only: the rules give way, the reel still plays every clip', () => {
+  const same = [0, 1, 2, 3].map(() => ({ ...CLIP, subject: 'nature', angle: 'close-up' }));
+  const segments = planReel(same, MUSIC, 3, DURATION);
+  assert.equal(new Set(segments.map(segment => segment.asset)).size, 4);
+  segments.slice(1).forEach((segment, at) => assert.notEqual(segment.asset, segments[at].asset));
+});
+
 test('the song\'s accents: its section changes on the bar, and each sung line\'s first word', () => {
   const segments = [{ startMs: 0, energyChange: null }, { startMs: 3000, energyChange: -0.29 }, { startMs: 5000, energyChange: 0.31 }, { startMs: 9000, energyChange: 0.1 }];
   const words = [{ startMs: 400, endMs: 700 }, { startMs: 760, endMs: 1000 }, { startMs: 2100, endMs: 2400 }, { startMs: 2450, endMs: 2700 }];
