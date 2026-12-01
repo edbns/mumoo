@@ -18,10 +18,31 @@ const dot = (a, b) => {
   return sum;
 };
 
+/** The `count` entries most alike, most first, ties in their order: what sorting them all and keeping the first `count` gives. */
+function mostAlike(entries, count) {
+  const best = [];
+  for (const entry of entries) {
+    if (best.length === count && entry.like <= best[count - 1].like) continue;
+    let at = best.length;
+    while (at > 0 && best[at - 1].like < entry.like) at--;
+    best.splice(at, 0, entry);
+    if (best.length > count) best.pop();
+  }
+  return best;
+}
+
+/**
+ * How alike `item` is to each of `others`, worked out once: an item's suggestion asks it of the same look-alikes several times, and
+ * the whole library listing asks it of every item against every other.
+ */
+function likenessTo(item, others) {
+  const known = new Map(others.map(other => [other.id, dot(item.embedding, other.embedding)]));
+  return other => known.get(other.id) ?? dot(item.embedding, other.embedding);
+}
+
 /** Of the `nearest` filed items most like this one, each board's share of their likeness (the closest count most). */
-export function learnedShares(embedding, filed) {
-  const near = filed.map(other => ({ boards: other.boards, like: dot(embedding, other.embedding) }))
-    .sort((a, b) => b.like - a.like).slice(0, SUGGEST.nearest);
+export function learnedShares(embedding, filed, like = other => dot(embedding, other.embedding)) {
+  const near = mostAlike(filed.map(other => ({ boards: other.boards, like: like(other) })), SUGGEST.nearest);
   if (!near.length) return {};
   const weights = near.map(entry => Math.exp((entry.like - near[0].like) / SUGGEST.sharpness));
   const total = weights.reduce((sum, weight) => sum + weight, 0);
@@ -70,24 +91,25 @@ export const ALSO = { seen: 0.4, shared: 0.1, nearest: 3, alike: 0.85, refused: 
  */
 export function alsoFits(item, answered) {
   const seen = item.board_odds ?? {};
+  const on = new Set([...(item.boards ?? []), ...(item.not_boards ?? [])]);
+  const offered = BOARDS.filter(board => !on.has(board) && (seen[board] ?? 0) >= ALSO.seen);
+  if (!offered.length) return [];
   const others = lookAlikes(item, answered);
   if (!others.length) return [];
-  const shares = learnedShares(item.embedding, others);
-  const on = new Set([...(item.boards ?? []), ...(item.not_boards ?? [])]);
-  return BOARDS
-    .filter(board => !on.has(board) && (seen[board] ?? 0) >= ALSO.seen && (shares[board] ?? 0) >= ALSO.shared
-      && refusedShare(item, board, answered) < ALSO.refused)
+  const like = likenessTo(item, others);
+  const shares = learnedShares(item.embedding, others, like);
+  return offered
+    .filter(board => (shares[board] ?? 0) >= ALSO.shared && refusedShare(item, board, answered, like) < ALSO.refused)
     .sort((a, b) => (seen[b] ?? 0) - (seen[a] ?? 0));
 }
 
 /** Of the look-alikes the admin put on `board` or turned down for it, the turned-down ones' share of their likeness. */
-function refusedShare(item, board, answered) {
+function refusedShare(item, board, answered, like = other => dot(item.embedding, other.embedding)) {
   if (!item.embedding?.length) return 0;
-  const near = answered
+  const near = mostAlike(answered
     .filter(other => other.id !== item.id && other.embedding?.length === item.embedding.length && (other.boards.includes(board) || other.notBoards.includes(board)))
-    .map(other => ({ refused: other.notBoards.includes(board), like: dot(item.embedding, other.embedding) }))
-    .filter(entry => entry.like >= ALSO.alike)
-    .sort((a, b) => b.like - a.like).slice(0, ALSO.nearest);
+    .map(other => ({ refused: other.notBoards.includes(board), like: like(other) }))
+    .filter(entry => entry.like >= ALSO.alike), ALSO.nearest);
   if (!near.length) return 0;
   const weights = near.map(entry => Math.exp((entry.like - near[0].like) / SUGGEST.sharpness));
   const total = weights.reduce((sum, weight) => sum + weight, 0);

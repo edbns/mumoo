@@ -334,6 +334,13 @@ const LIBRARY_MAX = 10_000;
  */
 const embeddings = new Map();
 
+/**
+ * The board suggestions of the last listing and what they were worked out from, kept while the function stays warm: they compare every
+ * item with every other (seconds), and the same filings and readings always give the same ones.
+ */
+let hinted = { from: '', hints: new Map() };
+const hintsFrom = (rows) => rows.map(row => `${row.id}:${row.status}:${row.boards}:${row.not_boards}:${row.embedded}:${JSON.stringify(row.board_odds)}`).join('|');
+
 /** Every item that has arrived (newest first) and the tag pool with how many items use each tag. */
 export async function listLibrary() {
   const sql = db();
@@ -350,9 +357,15 @@ export async function listLibrary() {
   for (const row of rows) row.embedding = row.embedded ? embeddings.get(row.id) ?? null : null;
   const filed = rows.filter(row => row.boards?.length && row.embedding).map(row => ({ id: row.id, embedding: row.embedding, boards: row.boards }));
   const answered = rows.filter(row => row.embedding && (row.boards?.length || row.not_boards?.length)).map(row => ({ id: row.id, embedding: row.embedding, boards: row.boards ?? [], notBoards: row.not_boards ?? [] }));
-  const suggested = (row) => (row.boards?.length || row.status === 'hidden' ? null : suggestBoards(row, filed));
-  const also = (row) => (row.boards?.length && row.status !== 'hidden' ? alsoFits(row, answered) : []);
-  return { items: await Promise.all(rows.map(row => asItem(row, suggested(row), also(row)))), tags: await listTagPool() };
+  const from = hintsFrom(rows);
+  if (hinted.from !== from) {
+    hinted = { from, hints: new Map(rows.map(row => [row.id, {
+      suggestion: row.boards?.length || row.status === 'hidden' ? null : suggestBoards(row, filed),
+      also: row.boards?.length && row.status !== 'hidden' ? alsoFits(row, answered) : [],
+    }])) };
+  }
+  const hint = (row) => hinted.hints.get(row.id);
+  return { items: await Promise.all(rows.map(row => asItem(row, hint(row).suggestion, hint(row).also))), tags: await listTagPool() };
 }
 
 /** The tag list, each with how many items use it. */

@@ -99,11 +99,20 @@ export type Learning = {
   recent: LearningEvent[];
 };
 
+const RETRY_MS = 1500;
+
 /** One request to the admin API as the signed-in person. */
 export async function adminFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await sessionToken();
   if (!token) throw new AdminError('Sign in to continue.', 401);
-  const response = await fetch(`/api/admin/${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+  const send = () => fetch(`/api/admin/${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+  let response = await send().catch(() => null);
+  // A read that failed on the server's side (a function waking after a quiet spell can run out of time) is asked once more; a change is never sent twice.
+  if ((!response || response.status >= 500) && (init.method ?? 'GET') === 'GET') {
+    await new Promise(resolve => setTimeout(resolve, RETRY_MS));
+    response = await send().catch(() => null);
+  }
+  if (!response) throw new AdminError('That did not work. Try again in a moment.', 0);
   const body = await response.json().catch(() => null) as (T & { error?: string }) | null;
   // A reply that is not ours (Netlify's own login page while the site is private) never reached the admin API.
   if (!response.ok && !body && response.status === 401) throw new AdminError('This page lost its access to the site. Reload the page and try again.', 401);
