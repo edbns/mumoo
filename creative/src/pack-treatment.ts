@@ -170,6 +170,13 @@ function sliceCrop(from: Box, w: number, h: number): Rectangle {
   return new Rectangle(Math.round(x), Math.round(y), Math.max(1, Math.round(cw)), Math.max(1, Math.round(ch)));
 }
 
+/** A part of the frame (in its 1080×1920 measures) as a part of `picture`, which may be drawn smaller (a preset's pass on the preview). */
+function inSource(picture: Texture, frame: Rectangle): Rectangle {
+  const sx = picture.source.width / WIDTH;
+  const sy = picture.source.height / HEIGHT;
+  return new Rectangle(frame.x * sx, frame.y * sy, Math.max(1, frame.width * sx), Math.max(1, frame.height * sy));
+}
+
 type Look = {
   /** The colour behind the panels; 'blur' is the reel itself, soft and dark. */
   backdrop: string | 'blur';
@@ -250,6 +257,8 @@ const BENTO: Record<string, BentoTile[]> = {
     { at: { x: 0, y: 0.67, w: 1, h: 0.33 }, cx: 0.5, cy: 0.7, zoom: 1.4 },
   ],
 };
+/** How many tiles a Bento variant has: the reel plays an edit of its own in each (`splitReel`). */
+export const bentoTiles = (variant: string | undefined) => (BENTO[variant ?? ''] ?? BENTO['hero-left']).length;
 const BENTO_MARGIN = 32;
 const BENTO_GAP = 22;
 const BENTO_RADIUS = 30;
@@ -379,7 +388,7 @@ export function createTreatmentWorld(resolution = 1): TreatmentWorld {
   }
 
   /** One part of the picture as a sprite of `w`×`h`; its texture is kept to be freed when the look changes. */
-  function piece(source: RenderTexture, frame: Rectangle, w: number, h: number, textures: Texture[]) {
+  function piece(source: Texture, frame: Rectangle, w: number, h: number, textures: Texture[]) {
     const texture = new Texture({ source: source.source, frame });
     textures.push(texture);
     const sprite = new Sprite(texture);
@@ -419,12 +428,13 @@ export function createTreatmentWorld(resolution = 1): TreatmentWorld {
     return { backdrop: 'blur' };
   }
 
-  function buildBento(variant: string, source: RenderTexture, textures: Texture[]): Look {
+  /** `own`: the pictures of the other tiles, each its own edit, shown whole; without them each tile is a part of the first's picture. */
+  function buildBento(variant: string, source: RenderTexture, own: readonly Texture[], textures: Texture[]): Look {
     const tiles = BENTO[variant] ?? BENTO['hero-left'];
     const innerW = WIDTH - 2 * BENTO_MARGIN;
     const innerH = HEIGHT - 2 * BENTO_MARGIN;
     const half = BENTO_GAP / 2;
-    for (const tile of tiles) {
+    tiles.forEach((tile, index) => {
       const left = tile.at.x > 0 ? half : 0;
       const right = tile.at.x + tile.at.w < 0.999 ? half : 0;
       const top = tile.at.y > 0 ? half : 0;
@@ -433,14 +443,15 @@ export function createTreatmentWorld(resolution = 1): TreatmentWorld {
       const y = BENTO_MARGIN + tile.at.y * innerH + top;
       const w = tile.at.w * innerW - left - right;
       const h = tile.at.h * innerH - top - bottom;
-      const sprite = piece(source, coverCrop(w, h, tile.cx, tile.cy, tile.zoom), w, h, textures);
+      const picture = index > 0 ? own[index - 1] : undefined;
+      const sprite = picture ? piece(picture, inSource(picture, coverCrop(w, h)), w, h, textures) : piece(source, coverCrop(w, h, tile.cx, tile.cy, tile.zoom), w, h, textures);
       sprite.position.set(x, y);
       const mask = new Graphics();
       mask.roundRect(x, y, w, h, BENTO_RADIUS);
       mask.fill({ color: 0xffffff });
       sprite.mask = mask;
       panels.addChild(mask, sprite);
-    }
+    });
     return { backdrop: BLACK };
   }
 
@@ -484,14 +495,15 @@ export function createTreatmentWorld(resolution = 1): TreatmentWorld {
     return { backdrop: BLACK };
   }
 
-  function build(kind: TreatmentId, variant: string, source: RenderTexture) {
-    const key = `${kind}:${variant}`;
+  function build(kind: TreatmentId, variant: string, source: RenderTexture, tiles: readonly Texture[]) {
+    const own = kind === 'bento' ? tiles : [];
+    const key = `${kind}:${variant}:${own.map(tile => tile.source.uid).join(',')}`;
     if (built?.key === key) return built.look;
     clearBuilt();
     const textures: Texture[] = [];
     const look = kind === 'triptych' ? buildTriptych(variant, source, textures)
       : kind === 'collage' ? buildCollage(variant, source, textures)
-        : kind === 'bento' ? buildBento(variant, source, textures)
+        : kind === 'bento' ? buildBento(variant, source, own, textures)
           : kind === 'frame' ? buildFrame(variant, source, textures)
             : kind === 'sideways' ? buildSideways(source, textures)
               : { backdrop: BLACK };
@@ -543,7 +555,7 @@ export function createTreatmentWorld(resolution = 1): TreatmentWorld {
 
       if (sliced) {
         smallRt = rt(smallRt, Math.round(WIDTH / 6), Math.round(HEIGHT / 6));
-        const look = build(kind, variant, sourceRt);
+        const look = build(kind, variant, sourceRt, input.tiles ?? []);
         panels.visible = true;
         backdrop.rect(0, 0, WIDTH, HEIGHT);
         backdrop.fill({ color: look.backdrop === 'blur' ? BLACK : look.backdrop });

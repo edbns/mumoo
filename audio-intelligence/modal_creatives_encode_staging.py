@@ -37,6 +37,8 @@ APP = "mumoo-creatives-encode-staging"
 STAGING_SITE = "https://mumoo-staging.netlify.app"
 FPS = 30
 CHUNK_FRAMES = 45
+# Bento draws an edit of its own in each tile (three or four videos a frame, about three times as long): its chunks are shorter, so each is in as soon.
+BENTO_CHUNK_FRAMES = 15
 # A whole video's chunks are in by then or the job fails (and the queue tries it again); one takes about a minute, more under load.
 CHUNKS_DEADLINE_S = 480
 SAMPLE_RATE = 32000
@@ -268,7 +270,8 @@ def render_job(audio: bytes, opts: dict, media: dict[str, bytes]) -> bytes:
     duration_ms = clip_ms(audio, SAMPLE_RATE)
     frames = duration_ms * FPS // 1000
     opts = {**opts, "durationMs": duration_ms}
-    ranges = [(i, min(i + CHUNK_FRAMES, frames)) for i in range(0, frames, CHUNK_FRAMES)]
+    chunk = BENTO_CHUNK_FRAMES if opts.get("treatment") == "bento" else CHUNK_FRAMES
+    ranges = [(i, min(i + chunk, frames)) for i in range(0, frames, chunk)]
     # Each chunk is its own call, fetched on its own: one result lost on the way (a dropped connection) is rendered again,
     # where one `map` stream that broke left the whole job waiting until it timed out.
     calls = [render_chunk.spawn(opts, media, start, end) for start, end in ranges]

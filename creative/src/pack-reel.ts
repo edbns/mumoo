@@ -3,7 +3,7 @@ import { HEIGHT, WIDTH, type ImpactMusic } from './composition';
 import { PICTURE_BODY_MS, bodyWithin, fetchFresh } from './fetch-fresh';
 import { loadMotion, motionLive, type Motion } from './pack-motion';
 import { REFERENCE_H, REFERENCE_W, references } from './pack-palette';
-import { clipMsAt, clipRateAt, planReel, segmentAt, type ReelAsset, type ReelPin, type Segment, type Shot } from './pack-director';
+import { clipMsAt, clipRateAt, planReel, segmentAt, splitReel, type ReelAsset, type ReelPin, type Segment, type Shot } from './pack-director';
 import type { PresetRhythm } from './edit-presets';
 
 /**
@@ -98,8 +98,8 @@ function referenceOf(shown: CanvasImageSource & { width: number; height: number 
  * is fetched once. A card draws only the pieces it plays; the rest are fetched in the background in the browser.
  */
 const MAX_KEPT = 16;
-/** On the shelf fewer: a kept clip there is a video player of its own, and one card plays eight pictures at most. */
-const MAX_KEPT_PREVIEW = 10;
+/** On the shelf fewer: a kept clip there is a video player of its own, and one card plays twelve pictures at most (`REEL_MAX`). */
+const MAX_KEPT_PREVIEW = 12;
 /** The reel's own picture on the shelf, where a card is a few hundred pixels wide: a quarter of the pixels to copy and send to the GPU each frame. */
 const PREVIEW_SCALE = 0.5;
 const LOOK_AHEAD_MS = 2500;
@@ -317,17 +317,39 @@ export async function preloadReel(sources: readonly ReelSource[]): Promise<void>
   await Promise.all(sources.map(source => keep(source).catch(() => undefined)));
 }
 
-/** The pictures a card opens on, read before it plays: then it starts on moving pictures, not on posters. */
-const HEAD_START = 3;
-const HEAD_START_MOST_MS = 4000;
+/** How a card's reel is edited, as `Reel.direct` is given it. */
+export type ReelPlan = { music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }; pins?: readonly ReelPin[] };
 
 /**
- * Like `preloadReel`, but settles once the first pictures the reel opens on are in (or after a few seconds at most, or when
- * `stillWanted` says the card is no longer the one to play): the card then starts. The rest go on being read.
+ * The pictures a card opens on (those of its first `OPENING_MS`, `HEAD_START_MOST` at most), read before it plays: then it starts on
+ * moving pictures, not on posters. A fast edit (a cut on every beat at 140 bpm) shows five or six in that time.
  */
-export async function readyToPlay(sources: readonly ReelSource[], stillWanted: () => boolean): Promise<void> {
+const OPENING_MS = 2500;
+const HEAD_START_MOST = 6;
+const HEAD_START_MOST_MS = 6000;
+
+/** The reel's pictures in the order its edit first shows them (any it never shows last), and how many of them it opens on. */
+function playOrder(sources: readonly ReelSource[], plan: ReelPlan): { sources: ReelSource[]; opening: number } {
+  const segments = planReel(assetsOf(sources), plan.music, plan.seed, plan.durationMs, plan.preset?.rhythm, plan.pins);
+  const order: number[] = [];
+  let opening = 1;
+  for (const segment of segments) {
+    if (order.includes(segment.asset)) continue;
+    order.push(segment.asset);
+    if (segment.atMs < OPENING_MS) opening = order.length;
+  }
+  for (const index of sources.keys()) if (!order.includes(index)) order.push(index);
+  return { sources: order.map(index => sources[index]), opening: Math.min(opening, HEAD_START_MOST) };
+}
+
+/**
+ * Like `preloadReel`, in the order the edit (`plan`) shows the pictures, but settles once the ones it opens on are in (or after a few
+ * seconds at most, or when `stillWanted` says the card is no longer the one to play): the card then starts. The rest go on being read.
+ */
+export async function readyToPlay(reel: readonly ReelSource[], plan: ReelPlan, stillWanted: () => boolean): Promise<void> {
+  const { sources, opening } = playOrder(reel, plan);
   void preloadReel(sources);
-  const first = sources.slice(0, HEAD_START).map(source => keep(source).catch(() => undefined));
+  const first = sources.slice(0, opening).map(source => keep(source).catch(() => undefined));
   let waited: ReturnType<typeof setTimeout> | undefined;
   let polled: ReturnType<typeof setInterval> | undefined;
   await Promise.race([
@@ -350,7 +372,7 @@ const assetsOf = (sources: readonly ReelSource[]): ReelAsset[] =>
  * Fetches, side by side, the files a still card of each of these reels is drawn from: the one picture (two in a dissolve) on at `ms` of its
  * edit. The cards are drawn one after another, and none then waits on the network. Never fails: a card says what it could not read when it is drawn.
  */
-export async function warmStills(cards: readonly { sources: readonly ReelSource[]; ms: number; music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }; pins?: readonly ReelPin[] }[]): Promise<void> {
+export async function warmStills(cards: readonly ({ sources: readonly ReelSource[]; ms: number } & ReelPlan)[]): Promise<void> {
   await Promise.all(cards.flatMap((card) => {
     noteLinks(card.sources);
     const segments = planReel(assetsOf(card.sources), card.music, card.seed, card.durationMs, card.preset?.rhythm, card.pins);
@@ -366,9 +388,13 @@ export async function warmStills(cards: readonly { sources: readonly ReelSource[
   }));
 }
 
-export async function loadReel(sources: readonly ReelSource[]): Promise<Reel> {
+/** A split screen's other tiles are a part of the frame: their pictures are drawn at this share of the reel's. */
+const TILE_SCALE = 0.5;
+
+/** `split`: one tile (`lane`, 0 the first) of a split screen of `of` tiles, which plays its own edit on the same cuts (`splitReel`). */
+export async function loadReel(sources: readonly ReelSource[], split?: { lane: number; of: number }): Promise<Reel> {
   if (sources.length < 1) throw new Error('A reel needs at least one picture.');
-  const scale = preview ? PREVIEW_SCALE : 1;
+  const scale = (preview ? PREVIEW_SCALE : 1) * (split?.lane ? TILE_SCALE : 1);
   const surface = () => {
     const canvas = document.createElement('canvas');
     canvas.width = WIDTH * scale;
@@ -456,6 +482,7 @@ export async function loadReel(sources: readonly ReelSource[]): Promise<Reel> {
       const key = `${seed}|${durationMs}|${music?.beatsMs.length ?? 0}|${music?.energy.length ?? 0}|${music?.accentsMs?.join(',') ?? ''}|${music?.pace ?? ''}|${assets.length}|${preset ? JSON.stringify(preset) : ''}|${music?.snaresMs?.length ?? 0}|${music?.hatsMs?.length ?? 0}|${music?.dropsMs?.join(',') ?? ''}|${music?.drive ?? ''}|${pins?.map(pin => `${pin.atMs}-${pin.endMs}-${pin.asset}`).join(',') ?? ''}`;
       if (key === plannedFor) return;
       segments = planReel(assets, music, seed, durationMs, preset?.rhythm, pins);
+      if (split?.lane) segments = splitReel(segments, split.of)[split.lane];
       dissolveMs = preset?.dissolveMs ?? 0;
       stepMs = preset?.stepMs ?? 0;
       drawnStep = '';

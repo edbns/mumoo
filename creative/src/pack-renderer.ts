@@ -28,7 +28,7 @@ import { calmBeat, gradeMatrix, type MoodGrade } from './mood-grade';
 import type { DustColors } from './dust-colors';
 import { airDust, dustWordAt, type DustPoints } from './pack-dust';
 import { loadMotion, motionLive, type Motion } from './pack-motion';
-import { clearReelPictures, loadReel, noteLinks, reelKey, warmStills, type Reel, type ReelSource } from './pack-reel';
+import { clearReelPictures, loadReel, noteLinks, readyToPlay, reelKey, warmStills, type Reel, type ReelSource } from './pack-reel';
 import { planCuts, sourceMsAt, sourceRateAt, type Cut, type Shot } from './pack-cuts';
 import type { ReelPin } from './pack-director';
 import { plateCutoutUrl, plateUrl } from './punch-plates';
@@ -38,6 +38,7 @@ import { WINDOW_PALETTE_IDS } from './window-look';
 import type { WindowMode } from './window-deal';
 import { DRAWN_SCREENS, SILHOUETTE_IDS, SILHOUETTE_SCREENS, isDrawnFigure, silhouetteUrl } from './silhouette';
 import { isTreatmentId, isTreatmentVariant, type TreatmentId } from './treatment-deal';
+import { bentoTiles } from './pack-treatment';
 import { DISSOLVE_MS, TRANSITION, isPresetId, isPresetTake, presetRhythm, type PresetId } from './edit-presets';
 import { fitTreatment, presetFrame, presetStepMs } from './preset-motion';
 import { isCardTechnique, withTechnique, type CardTechnique } from './camera-techniques';
@@ -53,6 +54,8 @@ export const PREVIEW_HEIGHT = 640;
  * plays the card as video. The cloud draws at full size.
  */
 const PREVIEW_DRAW_SCALE = 0.5;
+/** Bento's other tiles are a part of the frame: their preset pass draws this share of the pixels of the first's. */
+const TILE_SCALE = 0.5;
 
 export type PackRendererOpts = {
   /** How long the creative is: the clip's length (15 s, or all of a shorter song); 15 s when absent. The cloud sets it from the audio it is sent. */
@@ -200,6 +203,15 @@ export async function createPackRenderer(
   let risoKey = '';
   const figures = new Map<string, Texture>();
   let presetPass: PresetPass | null = null;
+  /** Bento's other tiles: each the reel's own edit on the same cuts, and its own pass of the preset. */
+  let tileReels: Reel[] = [];
+  let tilesKey = '';
+  const tilePasses: PresetPass[] = [];
+  const dropTiles = () => {
+    for (const tile of tileReels) tile.destroy();
+    tileReels = [];
+    tilesKey = '';
+  };
   let contextLost = false;
   let gl: WebGL2RenderingContext | WebGLRenderingContext | null = null;
 
@@ -208,6 +220,8 @@ export async function createPackRenderer(
     scene = null;
     presetPass?.destroy();
     presetPass = null;
+    dropTiles();
+    for (const pass of tilePasses.splice(0)) pass.destroy();
     photoTexture = null;
     photoUrlLoaded = '';
     stillTexture = null;
@@ -375,11 +389,23 @@ export async function createPackRenderer(
         const seekMs = style === 'treatment' && current.treatment === 'stutter' && !motionLive()
           ? stutterSourceMs(ms, current.music?.beatsMs ?? NOTHING, current.music?.downbeatsMs ?? NOTHING, current.treatmentVariant)
           : ms;
+        if (!reel && tileReels.length) dropTiles();
         if (motion) {
           if (reel) {
             // The Director's edit of several pictures, to this music; `seek` takes the moment of the song.
             reel.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut, current.reelPins);
             await motion.seek(seekMs);
+            const count = style === 'treatment' && current.treatment === 'bento' ? bentoTiles(current.treatmentVariant) : 0;
+            const key = count > 1 ? `${motionUrlLoaded}|${count}` : '';
+            if (key !== tilesKey) {
+              dropTiles();
+              if (key) tileReels = await Promise.all(Array.from({ length: count - 1 }, (_, index) => loadReel(current.reel!, { lane: index + 1, of: count })));
+              tilesKey = key;
+            }
+            await Promise.all(tileReels.map((tile) => {
+              tile.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut, current.reelPins);
+              return tile.seek(seekMs);
+            }));
           } else if (current.look) {
             // A card with a live look plays its video straight through, as one piece (looping if it is shorter than the clip), not cut up.
             cuts = [];
@@ -431,13 +457,17 @@ export async function createPackRenderer(
 
         // The preset's pass: the picture through its camera, colour and texture, timed to the edit's cuts and the drums.
         let picture = ownBackdrop ? (motion?.texture ?? photoTexture) : still;
+        let tiles: Texture[] = tileReels.map(tile => tile.texture);
         if (presetLook && picture) {
           presetPass ??= createPresetPass(scale);
           const cutsMs = reel ? reel.cutsMs() : motion && !current.look ? cuts.slice(1).map(cut => cut.atMs) : [];
           const seed = current.cutSeed ?? 0;
           const at = { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed };
           const moment = withTechnique(presetFrame(presetLook, presetTake, at), current.technique, at);
-          picture = presetPass.draw(picture, style === 'treatment' ? fitTreatment(moment, current.treatment) : moment, ms, seed, app.renderer);
+          const fitted = style === 'treatment' ? fitTreatment(moment, current.treatment) : moment;
+          picture = presetPass.draw(picture, fitted, ms, seed, app.renderer);
+          // The camcorder's REC display is on the first tile only.
+          tiles = tiles.map((tile, index) => (tilePasses[index] ??= createPresetPass(scale * TILE_SCALE)).draw(tile, { ...fitted, rec: null }, ms, seed + index + 1, app.renderer));
         }
         const beat = calmBeat(reaction.beat, current.grade);
         // A preset is the card's colour: the lyrics' grade only calms its beat.
@@ -489,6 +519,7 @@ export async function createPackRenderer(
           windowFigure,
           treatment: style === 'treatment' ? current.treatment : undefined,
           treatmentVariant: style === 'treatment' ? current.treatmentVariant : undefined,
+          tiles,
           clock: style === 'treatment' ? current.clock : undefined,
         }, app.renderer);
         app.render();
@@ -538,6 +569,11 @@ export async function warmPackStills(cards: readonly { opts: PackRendererOpts; f
   await warmStills(cards.flatMap(({ opts, frame }) => (opts.reel?.length
     ? [{ sources: opts.reel, ms: packReaction(opts.music, frame).ms, music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts), pins: opts.reelPins }]
     : [])));
+}
+
+/** Before a card plays: the pictures its edit opens on are read first (see `readyToPlay`). */
+export function readyPackToPlay(opts: PackRendererOpts, stillWanted: () => boolean): Promise<void> {
+  return readyToPlay(opts.reel ?? [], { music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts), pins: opts.reelPins }, stillWanted);
 }
 
 export function destroySharedPackRenderer() {

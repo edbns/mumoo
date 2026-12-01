@@ -26,10 +26,11 @@ import {
   PREVIEW_WIDTH,
   blitPackFrame,
   destroySharedPackRenderer,
+  readyPackToPlay,
   warmPackStills,
   type PackRendererOpts,
 } from './pack-renderer';
-import { preloadReel, readyToPlay, setReelPreview, type ReelSource } from './pack-reel';
+import { preloadReel, setReelPreview, type ReelSource } from './pack-reel';
 import { setMotionLive } from './pack-motion';
 import { QUEUE_BATCH, clipToMonoWav, submitCloudJobs } from './pack-cloud-export';
 import { LoadingMask } from './loading-mask';
@@ -616,11 +617,11 @@ export function CreativesPackStudio({
     if (!slot) return;
     reportPackFeedback(token, profile, 'play', slot, { generation: controls[slot.row].generation, ownPicture: ownCard(slot), place: placeOf(slot.row) });
     // Music and pictures start together, once the first pictures are in: a card that opens on posters looks broken.
-    const reel = pictureOf(slot.row, slot)?.reel;
-    if (reel?.length) {
+    const picture = pictureOf(slot.row, slot);
+    if (picture?.reel?.length) {
       starting.current = id;
       setStartingId(id);
-      await readyToPlay(reel, () => starting.current === id);
+      await readyPackToPlay(packOpts(slot, composition, clipMs, music, lyricsOn(), picture), () => starting.current === id);
       if (starting.current !== id) return;
       starting.current = null;
       setStartingId(null);

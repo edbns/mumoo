@@ -400,6 +400,36 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
   return segments;
 }
 
+/**
+ * A split screen (Bento) of `count` tiles, each an edit of its own cut on the same beats as `segments` (the first tile). At each cut a tile
+ * plays a piece the edit plays at another cut: not the picture another tile shows at that cut or the one before (a dissolve still shows it,
+ * and one clip plays in one place at a time), and not the one the tile itself just showed, while the reel has pictures enough.
+ */
+export function splitReel(segments: readonly Segment[], count: number): Segment[][] {
+  const n = segments.length;
+  const lanes: Segment[][] = [segments.slice()];
+  if (!n) return Array.from({ length: count }, () => []);
+  const stride = Math.max(1, Math.floor(n / count));
+  for (let lane = 1; lane < count; lane++) {
+    const own: Segment[] = [];
+    segments.forEach((cut, k) => {
+      const now = new Set(lanes.map(other => other[k].asset));
+      const before = new Set(k > 0 ? lanes.map(other => other[k - 1].asset) : []);
+      const previous = own[k - 1]?.asset;
+      const borrowed = Array.from({ length: n }, (_, t) => segments[(k + lane * stride + t) % n]);
+      const rules = [
+        (piece: Segment) => !now.has(piece.asset) && !before.has(piece.asset) && piece.asset !== previous,
+        (piece: Segment) => !now.has(piece.asset) && piece.asset !== previous,
+        (piece: Segment) => !now.has(piece.asset),
+      ];
+      const piece = rules.map(rule => borrowed.find(rule)).find(Boolean) ?? borrowed[0];
+      own.push({ ...piece, atMs: cut.atMs, endMs: cut.endMs });
+    });
+    lanes.push(own);
+  }
+  return lanes;
+}
+
 /** Opening angles: a reel opens on the whole scene when it has one. */
 const OPENING_ANGLES = new Set(['aerial', 'wide']);
 

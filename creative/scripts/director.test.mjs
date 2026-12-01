@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
-const { planReel, segmentAt, clipMsAt, pieces, songAccents, OPENING_SKIP_MS } = await server.ssrLoadModule('/src/pack-director.ts');
+const { planReel, segmentAt, clipMsAt, pieces, songAccents, splitReel, OPENING_SKIP_MS } = await server.ssrLoadModule('/src/pack-director.ts');
 await server.close();
 
 const DURATION = 15000;
@@ -221,4 +221,21 @@ test('the song\'s accents: its section changes on the bar, and each sung line\'s
   assert.deepEqual(songAccents(segments, words, BARS, DURATION), [400, 2100, 2420, 5000]);
   assert.deepEqual(songAccents(segments, [], [], DURATION), [3000, 5000], 'no bars: the section marks stay where they are');
   assert.deepEqual(songAccents([], [], BARS, DURATION), []);
+});
+
+test('a split screen: every tile cuts on the same beats, each on another picture, its pieces the edit\'s own', () => {
+  const many = Array.from({ length: 12 }, (_, i) => (i % 4 === 3 ? PHOTO : CLIP));
+  for (const seed of [0, 3, 7]) {
+    const segments = planReel(many, MUSIC, seed, DURATION);
+    const lanes = splitReel(segments, 4);
+    assert.equal(lanes.length, 4);
+    assert.deepEqual(lanes[0], segments);
+    for (const lane of lanes) {
+      assert.deepEqual(lane.map(s => [s.atMs, s.endMs]), segments.map(s => [s.atMs, s.endMs]));
+      for (const piece of lane) assert.ok(segments.some(s => s.asset === piece.asset && s.startMs === piece.startMs && s.pieceEndMs === piece.pieceEndMs));
+    }
+    segments.forEach((_, k) => assert.equal(new Set(lanes.map(lane => lane[k].asset)).size, 4, `cut ${k}`));
+  }
+  const few = planReel([CLIP, PHOTO], MUSIC, 1, DURATION);
+  assert.equal(splitReel(few, 3)[2].length, few.length);
 });
