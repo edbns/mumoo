@@ -54,7 +54,7 @@ OPT_KEYS = {
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
     "motionShots", "reel", "reelPins", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
-    "treatment", "treatmentVariant", "preset", "presetTake", "clock",
+    "treatment", "treatmentVariant", "preset", "presetTake", "technique", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
 # A Director's reel: two to twelve library pictures or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
@@ -96,6 +96,8 @@ PRESETS = {
     "afterhours": {"cyan", "magenta", "drag"},
     "super8": {"porch", "road", "dust"},
 }
+# Camera techniques over an edit preset (creative/src/camera-techniques.ts; a test keeps these in step).
+TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake", "glow", "film", "tape"}
 RISO_INK_SETS = {"pink-blue", "orange-teal", "violet-coral", "red-green"}
 # Pulse's colour sets (creative/src/pack-pulise.ts).
 PULISE_SETS = {"red", "green"}
@@ -360,6 +362,14 @@ def parse_meta(raw: str) -> dict:
             raise ValueError("preset")
         if opts["style"] not in ("filter", "treatment", "riso") or any(key in opts for key in ("effectId", "plateId")):
             raise ValueError("preset")
+    # A camera technique goes over an edit preset only: one known technique and how hard it plays (0 to 1).
+    if "technique" in opts:
+        technique = opts["technique"]
+        strength = technique.get("strength") if isinstance(technique, dict) else None
+        if "preset" not in opts or not isinstance(technique, dict) or set(technique) != {"id", "strength"} or technique["id"] not in TECHNIQUES:
+            raise ValueError("technique")
+        if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0 < strength <= 1:
+            raise ValueError("technique")
     for key in ("plateId", "effectId"):
         if key in opts and (not isinstance(opts[key], str) or not ID_RE.match(opts[key])):
             raise ValueError(key)

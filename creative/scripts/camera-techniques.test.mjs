@@ -4,6 +4,9 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
@@ -119,4 +122,50 @@ test('a flash never strobes faster than three a second', () => {
     was = on;
   }
   assert.ok(starts <= 10, `${starts} flashes in 3 s`);
+});
+
+const worker = fileURLToPath(new URL('../../audio-intelligence/modal_creatives_encode_staging.py', import.meta.url));
+
+test('the worker\'s TECHNIQUES stay in step with camera-techniques.ts', () => {
+  const block = readFileSync(worker, 'utf8').match(/TECHNIQUES = \{([^}]*)\}/);
+  assert.ok(block, 'TECHNIQUES missing from the worker');
+  assert.deepEqual(block[1].match(/"[a-z]+"/g).map(word => word.slice(1, -1)).sort(), [...tech.TECHNIQUE_IDS].sort());
+});
+
+const PROGRAM = `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("encode", "modal_creatives_encode_staging.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+answers = []
+for case in json.load(sys.stdin):
+    try:
+        module.parse_meta(json.dumps({"opts": case}))
+        answers.append(True)
+    except ValueError:
+        answers.append(False)
+print(json.dumps(answers))
+`;
+const R2 = 'https://abc123.r2.cloudflarestorage.com/bucket/library/x?X-Amz-Signature=1';
+const card = change => ({ style: 'treatment', treatment: 'bento', treatmentVariant: 'mosaic', font: 'Anton', fontSecondary: 'Anton', layout: { rotate: 0, scaleBias: 1, cut: 0, seed: 3 }, cues: [], fallbackText: '', typeStyle: 'karaoke',
+  reel: [{ kind: 'photo', url: R2 }, { kind: 'photo', url: R2 }], preset: 'kodak', presetTake: 'portra-drift', ...change });
+const cases = [
+  [card({}), true],
+  ...tech.TECHNIQUE_IDS.map(id => [card({ technique: { id, strength: 0.6 } }), true]),
+  [card({ technique: { id: 'punch', strength: 1 } }), true],
+  [card({ technique: { id: 'kaleido', strength: 1 } }), false],
+  [card({ technique: { id: 'punch', strength: 0 } }), false],
+  [card({ technique: { id: 'punch', strength: 2 } }), false],
+  [card({ technique: { id: 'punch', strength: true } }), false],
+  [card({ technique: { id: 'punch' } }), false],
+  [card({ technique: { id: 'punch', strength: 1, extra: 1 } }), false],
+  [card({ technique: 'punch' }), false],
+  [card({ technique: { id: 'punch', strength: 1 }, preset: undefined, presetTake: undefined }), false],
+];
+const python = spawnSync('python3', ['-c', 'import modal'], { encoding: 'utf8' });
+
+test('the worker accepts a known technique over a preset, and refuses the rest', { skip: python.status !== 0 && 'Python with Modal is not installed' }, () => {
+  const run = spawnSync('python3', ['-c', PROGRAM], { cwd: fileURLToPath(new URL('../../audio-intelligence/', import.meta.url)), input: JSON.stringify(cases.map(([opts]) => opts)), encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), cases.map(([, accepted]) => accepted));
 });
