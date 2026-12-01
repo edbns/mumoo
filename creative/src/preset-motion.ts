@@ -157,7 +157,7 @@ export const LOOKS: Record<PresetId, Record<string, PresetLook>> = {
 };
 
 /** Which look a take draws (a take may also name a move, as Raw 16mm's "portra-drift"). */
-function lookOf(preset: PresetId, take: string): PresetLook {
+export function lookOf(preset: PresetId, take: string): PresetLook {
   const looks = LOOKS[preset];
   const named = Object.keys(looks).find(name => take.split('-').includes(name));
   return looks[named ?? Object.keys(looks)[0]];
@@ -168,15 +168,15 @@ const wobble = (t: number, salt: number) =>
   (Math.sin(t * 1.7 + salt * 12.9) * 0.5 + Math.sin(t * 0.73 + salt * 4.1) * 0.35 + Math.sin(t * 2.9 + salt * 7.3) * 0.15);
 
 /** A repeatable number in 0..1 for a hit (`n`) of a card (`seed`). */
-const chance = (seed: number, n: number) => {
+export const chance = (seed: number, n: number) => {
   const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453;
   return x - Math.floor(x);
 };
 
-const ease = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+export const ease = (x: number) => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
 
 /** The last of `list` at or before `ms` (and its place), or null. */
-function last(list: readonly number[] | undefined, ms: number): { at: number; index: number } | null {
+export function last(list: readonly number[] | undefined, ms: number): { at: number; index: number } | null {
   if (!list) return null;
   let found: { at: number; index: number } | null = null;
   for (let i = 0; i < list.length && list[i] <= ms; i += 1) found = { at: list[i], index: i };
@@ -207,7 +207,7 @@ export function leakMoments(music: PresetMusic | null): number[] {
 
 const LEAK_MS = 1400;
 /** A flash holds two frames. */
-const FLASH_MS = FRAME_MS * 2;
+export const FLASH_MS = FRAME_MS * 2;
 const PUNCH_MS = 140;
 const SHAKE_MS = 170;
 const JITTER_MS = FRAME_MS * 2;
@@ -217,7 +217,7 @@ const PULSE_MS = 180;
 const BOUNCE_MS = 120;
 const DRAG_MS = 160;
 /** A lens pulse starts at most three times a second, however fast the bass hits (the photosensitivity limit). */
-const PULSE_GAP_MS = 1000 / 3;
+export const PULSE_GAP_MS = 1000 / 3;
 
 /** The hits of `list` at least `gapMs` after the last one kept. */
 export function spaced(list: readonly number[] | undefined, gapMs: number): number[] {
@@ -270,17 +270,17 @@ export const presetStepMs = (preset: PresetId, take: string) => {
 };
 
 /** A whip-pan: the picture leaving flies out one way, blurred, and the next flies in from the other side. */
-function whipBetween(frame: PresetFrame, cutsMs: readonly number[], ms: number) {
+export function whipBetween(frame: PresetFrame, cutsMs: readonly number[], ms: number, lengthMs = WHIP_MS) {
   const side = (n: number) => (n % 2 === 0 ? 1 : -1);
   const ahead = cutsMs.find(cut => cut > ms);
   const behind = last(cutsMs, ms);
-  if (ahead !== undefined && ahead - ms < WHIP_MS) {
-    const k = ease(1 - (ahead - ms) / WHIP_MS);
+  if (ahead !== undefined && ahead - ms < lengthMs) {
+    const k = ease(1 - (ahead - ms) / lengthMs);
     const n = cutsMs.indexOf(ahead);
     frame.shiftX = -side(n) * 0.4 * k * k;
     frame.whipBlur = side(n) * 0.09 * k;
-  } else if (behind && ms - behind.at < WHIP_MS) {
-    const k = 1 - ease((ms - behind.at) / WHIP_MS);
+  } else if (behind && ms - behind.at < lengthMs) {
+    const k = 1 - ease((ms - behind.at) / lengthMs);
     frame.shiftX = side(behind.index) * 0.4 * k * k;
     frame.whipBlur = side(behind.index) * 0.09 * k;
   }

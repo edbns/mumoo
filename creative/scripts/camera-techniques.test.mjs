@@ -1,0 +1,122 @@
+/**
+ * Camera techniques (the owner's pick of 1 Dec 2026): each mood board lets a card take one of its own techniques over the edit
+ * preset, or none, never one the preset already does; the technique moves the picture the same way in the preview and the cloud.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'vite';
+
+const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
+const tech = await server.ssrLoadModule('/src/camera-techniques.ts');
+const presets = await server.ssrLoadModule('/src/edit-presets.ts');
+const motion = await server.ssrLoadModule('/src/preset-motion.ts');
+const boards = await server.ssrLoadModule('/src/boards.ts');
+await server.close();
+
+const BEATS = Array.from({ length: 29 }, (_, i) => 250 + i * 500);
+const BARS = BEATS.filter((_, i) => i % 4 === 0);
+const MUSIC = { snaresMs: BEATS.filter((_, i) => i % 2 === 1), dropsMs: [BARS[3]], kicksMs: BEATS.filter((_, i) => i % 2 === 0), heavyMs: BARS, downbeatsMs: BARS };
+const CUTS = [2000, 4000, 6000];
+const moment = (ms, energy = 0.9) => ({ ms, cutsMs: CUTS, durationMs: 15000, music: MUSIC, energy, seed: 3 });
+const frame = (ms, technique, preset = 'kodak', take = 'portra-drift') =>
+  tech.withTechnique(motion.presetFrame(preset, take, moment(ms)), technique && { id: technique, strength: 1 }, moment(ms));
+
+test('every board that deals a song has techniques, each a known one', () => {
+  const dealt = boards.BOARDS.filter(board => !board.apart).map(board => board.id).sort();
+  assert.deepEqual(Object.keys(tech.BOARD_TECHNIQUES).sort(), dealt);
+  for (const [board, plan] of Object.entries(tech.BOARD_TECHNIQUES)) {
+    assert.ok(plan.techniques.length >= 3, board);
+    for (const id of plan.techniques) assert.ok(tech.isTechniqueId(id), `${board}: ${id}`);
+    assert.ok(plan.strength > 0 && plan.strength <= 1, board);
+  }
+});
+
+test('calm boards never shake, flash or tear the picture', () => {
+  for (const board of ['sunset-coast', 'intimate-velvet', 'horizon-soul', 'night-neon']) {
+    for (const id of ['shake', 'flash', 'pulse']) assert.ok(!tech.BOARD_TECHNIQUES[board].techniques.includes(id), `${board}: ${id}`);
+  }
+  for (const board of ['sunset-coast', 'intimate-velvet', 'horizon-soul', 'luxury-flex']) assert.ok(!tech.BOARD_TECHNIQUES[board].techniques.includes('tape'), board);
+});
+
+test('a card takes one of its board\'s techniques or none, never one its preset already does', () => {
+  for (const preset of presets.PRESETS) {
+    for (const take of preset.takes) {
+      for (const board of Object.keys(tech.BOARD_TECHNIQUES)) {
+        const seen = new Set();
+        for (let n = 0; n < 12; n += 1) {
+          const card = tech.techniqueFor(board, preset.id, take, size => (n * 7 + 3) % size);
+          seen.add(card?.id ?? 'none');
+          if (!card) continue;
+          assert.ok(tech.BOARD_TECHNIQUES[board].techniques.includes(card.id), `${board} ${preset.id}/${take}: ${card.id}`);
+          assert.ok(!tech.presetHas(preset.id, take, card.id), `${preset.id}/${take} already does ${card.id}`);
+          assert.equal(card.strength, tech.BOARD_TECHNIQUES[board].strength);
+        }
+      }
+    }
+  }
+  assert.equal(tech.techniqueFor(null, 'kodak', 'portra-drift', () => 0), undefined, 'a song with no board takes none');
+  assert.equal(tech.techniqueFor('pop-studio', 'kodak', 'portra-drift', size => size - 1), undefined, 'the edit as it is stays on offer');
+});
+
+test('presets that already do a technique are recognised', () => {
+  assert.ok(tech.presetHas('strobe', 'neon-white', 'velocity'));
+  assert.ok(tech.presetHas('strobe', 'neon-white', 'flash'));
+  assert.ok(tech.presetHas('y2k', 'whip', 'whip'));
+  assert.ok(tech.presetHas('dreamy', 'pastel', 'zoomout'), 'a dissolve is a transition of its own');
+  assert.ok(tech.presetHas('vhs', 'rec', 'tape'));
+  assert.ok(tech.presetHas('golden', 'bloom', 'glow'));
+  assert.ok(tech.presetHas('mono', 'ghost', 'film'));
+  assert.ok(!tech.presetHas('kodak', 'portra-drift', 'punch'));
+});
+
+test('a card whose look colours the picture takes only the speed ramp', () => {
+  for (let n = 0; n < 6; n += 1) {
+    const card = tech.techniqueFor('rave-warehouse', 'kodak', 'portra-drift', size => n % size, true);
+    assert.ok(!card || card.id === 'velocity', card?.id);
+  }
+});
+
+test('each technique moves the picture on its moment, and leaves the rest of the preset alone', () => {
+  const kick = MUSIC.kicksMs[3] + 20;
+  assert.ok(frame(kick, 'punch').zoom > frame(kick, null).zoom + 0.03, 'punch on the kick');
+  assert.ok(frame(BARS[1] + 20, 'pulse').pulse > 0.5, 'lens pulse on the heavy hit');
+  assert.notEqual(frame(CUTS[1] - 40, 'whip').whipBlur, 0, 'whip into the cut');
+  assert.ok(frame(CUTS[1] + 20, 'zoomout').zoom > 1.2, 'zoom out of the cut');
+  assert.ok(frame(MUSIC.snaresMs[5] + 10, 'flash').flash > 0.5, 'flash on the snare');
+  assert.equal(tech.withTechnique(motion.presetFrame('kodak', 'portra-drift', moment(MUSIC.snaresMs[5] + 10, 0.1)), { id: 'flash', strength: 1 }, moment(MUSIC.snaresMs[5] + 10, 0.1)).flash, 0, 'no snare flash while the music is soft');
+  assert.notEqual(frame(BARS[2] + 60, 'shake').shiftX, frame(BARS[2] + 60, null).shiftX, 'shake on the heavy hit');
+  assert.ok(frame(3000, 'glow').look.halation >= 0.7, 'glow');
+  assert.ok(frame(3000, 'film').look.grain >= 0.09, 'grain');
+  assert.ok(frame(BARS[2] + 450, 'film').leak > 0.5, 'a leak every other bar');
+  const tape = frame(BARS[1] + 10, 'tape');
+  assert.ok(tape.look.scan > 0 && tape.look.chroma > 0 && tape.tear === 1, 'tape');
+  const plain = frame(3000, null);
+  assert.deepEqual(frame(3000, 'velocity'), plain, 'the speed ramp is in the cut, not the frame');
+  assert.equal(frame(3000, 'glow').look.contrast, plain.look.contrast, 'the preset keeps its colour');
+});
+
+test('a calm board plays its technique gently', () => {
+  const kick = MUSIC.kicksMs[3] + 20;
+  const base = motion.presetFrame('kodak', 'portra-drift', moment(kick)).zoom;
+  const hard = tech.withTechnique(motion.presetFrame('kodak', 'portra-drift', moment(kick)), { id: 'punch', strength: 1 }, moment(kick)).zoom - base;
+  const soft = tech.withTechnique(motion.presetFrame('kodak', 'portra-drift', moment(kick)), { id: 'punch', strength: 0.6 }, moment(kick)).zoom - base;
+  assert.ok(Math.abs(soft - hard * 0.6) < 1e-9);
+});
+
+test('the same moment draws the same frame (the preview and every cloud chunk agree)', () => {
+  for (const id of tech.TECHNIQUE_IDS) assert.deepEqual(frame(5123, id), frame(5123, id), id);
+});
+
+test('a flash never strobes faster than three a second', () => {
+  const fast = Array.from({ length: 60 }, (_, i) => i * 100);
+  const music = { ...MUSIC, snaresMs: fast };
+  let starts = 0;
+  let was = false;
+  for (let ms = 0; ms < 3000; ms += 10) {
+    const at = { ...moment(ms), music };
+    const on = tech.withTechnique(motion.presetFrame('kodak', 'portra-drift', at), { id: 'flash', strength: 1 }, at).flash > 0;
+    if (on && !was) starts += 1;
+    was = on;
+  }
+  assert.ok(starts <= 10, `${starts} flashes in 3 s`);
+});

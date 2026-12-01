@@ -37,6 +37,7 @@ import {
   type TreatmentId,
 } from './treatment-deal';
 import { presetAt, presetTitle, takeAt, type PresetId } from './edit-presets';
+import { techniqueFor, type CardTechnique } from './camera-techniques';
 import { REEL_STILLS } from './pack-director';
 import { lyricPins, type LyricLine, type LyricPin } from './lyric-match';
 import { phrasesFor } from './lyric-motion';
@@ -142,6 +143,8 @@ export type CreativesPackSlot = {
   /** The edit preset over Directed and its treatments (`edit-presets.ts`), from the song's genre, and this card's take of it. */
   preset?: PresetId;
   presetTake?: string;
+  /** A camera technique over the preset (`camera-techniques.ts`), from the song's mood board. */
+  technique?: CardTechnique;
   typeStyle?: TypeStyleId;
   /** How the lyric letters are finished (type-finish.ts), and the song's colour for a picture with none. Solid, and no colour, when absent. */
   typeFinish?: TypeFinish;
@@ -700,20 +703,26 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   // Directed and its treatments are cut and finished in a preset the song's genre calls for: each template takes the next that fits, so a
   // shelf shows them all, and each Refresh moves every template on to another.
   const preset = presetAt({ genre, subGenre: profile.creator.subGenre?.value, style: profile.creator.style?.name }, generation + Math.max(0, place), intent?.drive);
-  const withPreset = (slots: CreativesPackSlot[]) => slots.map((slot, index) => ({
-    ...slot,
-    label: [presetTitle(preset), slot.label].join(' · '),
-    reason: `${slot.reason} · ${preset}`,
-    preset,
-    presetTake: takeAt(preset, generation, index),
-  }));
+  const techniqueBoard = shelfBoard(profile);
+  const withPreset = (slots: CreativesPackSlot[], cutOnly = false) => slots.map((slot, index) => {
+    const presetTake = takeAt(preset, generation, index);
+    const technique = techniqueFor(techniqueBoard, preset, presetTake, n => hashPick(seed, `technique:${index}`, n), cutOnly || Boolean(slot.look));
+    return {
+      ...slot,
+      label: [presetTitle(preset), slot.label].join(' · '),
+      reason: `${slot.reason} · ${preset}${technique ? ` · ${technique.id}` : ''}`,
+      preset,
+      presetTake,
+      ...(technique ? { technique } : {}),
+    };
+  });
   // Screenshot is a phone screen of the lyrics: no preset's cut or film look shows on it.
   const treatmentRow = (kind: TreatmentId) => {
     const slots = treatmentSlots(kind, lane, intent, seed, turn, pickLibrary(from(), wanted, song, generation, ROW_SIZE), ownPicture);
     return kind === 'screenshot' ? slots : withPreset(slots);
   };
   // The live looks and Riso colour the picture themselves: they are cut in the preset's rhythm alone (`pack-renderer.ts`).
-  const cutInPreset = (slots: CreativesPackSlot[]) => (slots.some(slot => slot.effectId || slot.plateId) ? slots : withPreset(slots));
+  const cutInPreset = (slots: CreativesPackSlot[]) => (slots.some(slot => slot.effectId || slot.plateId) ? slots : withPreset(slots, true));
   const effectRow = (family: LookFamily) => cutInPreset(lookSlots(family, lane, intent, seed, turn, pickLibrary(from(), wanted, `${song}:${family}`, generation, ROW_SIZE), ownPicture));
   const slots = {
     photography: () => {

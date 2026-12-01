@@ -40,6 +40,7 @@ import { DRAWN_SCREENS, SILHOUETTE_IDS, SILHOUETTE_SCREENS, isDrawnFigure, silho
 import { isTreatmentId, isTreatmentVariant, type TreatmentId } from './treatment-deal';
 import { DISSOLVE_MS, TRANSITION, isPresetId, isPresetTake, presetRhythm, type PresetId } from './edit-presets';
 import { fitTreatment, presetFrame, presetStepMs } from './preset-motion';
+import { isCardTechnique, withTechnique, type CardTechnique } from './camera-techniques';
 import { PICTURE_BODY_MS, bodyWithin, fetchFresh } from './fetch-fresh';
 import { REC_FONT, createPresetPass, type PresetPass } from './pack-preset';
 import type { TypeEmphasis, TypeFinish } from './type-finish';
@@ -108,6 +109,8 @@ export type PackRendererOpts = {
    */
   preset?: PresetId;
   presetTake?: string;
+  /** A camera technique over the preset (`camera-techniques.ts`). */
+  technique?: CardTechnique;
 };
 
 /** The font families a card draws with, so each is fetched (from this site) the first time a card needs it, not before. */
@@ -319,6 +322,7 @@ export async function createPackRenderer(
           if (!preset || !isPresetId(preset) || !isPresetTake(preset, presetTake)) throw new Error('An edit preset needs a known preset and take.');
           if (!(style === 'treatment' || style === 'riso' || (style === 'filter' && !current.effectId && !current.plateId))) throw new Error('An edit preset goes over Directed, a treatment, a live look or Riso.');
         }
+        if (current.technique && (!preset || !isCardTechnique(current.technique))) throw new Error('A camera technique needs a known technique over an edit preset.');
         const presetLook = cutOnly(current) ? null : preset;
         const presetCut = presetCutOf(current);
         const windowMode = style === 'window' ? checkWindow(current) : null;
@@ -376,7 +380,7 @@ export async function createPackRenderer(
             await motion.seek(ms % Math.max(1, motion.durationMs));
           } else {
             // The edit: pieces of the clip, cut on the beat, differently for each card.
-            const key = `${motionUrlLoaded}|${current.cutSeed ?? 0}|${JSON.stringify(current.motionShots ?? null)}|${current.music?.beatsMs.length ?? 0}|${current.music?.energy.length ?? 0}|${current.music?.accentsMs?.join(',') ?? ''}|${current.music?.pace ?? ''}|${current.music?.drive ?? ''}|${preset ?? ''}`;
+            const key = `${motionUrlLoaded}|${current.cutSeed ?? 0}|${JSON.stringify(current.motionShots ?? null)}|${current.music?.beatsMs.length ?? 0}|${current.music?.energy.length ?? 0}|${current.music?.accentsMs?.join(',') ?? ''}|${current.music?.pace ?? ''}|${current.music?.drive ?? ''}|${preset ?? ''}|${presetCut?.rhythm.ramp ? 'ramp' : ''}`;
             if (key !== cutsKey) {
               cuts = planCuts(current.motionShots ?? [[0, motion.durationMs]], current.music?.beatsMs ?? [], current.cutSeed ?? 0, durationOf(current), current.music, presetCut?.rhythm);
               cutsKey = key;
@@ -424,7 +428,8 @@ export async function createPackRenderer(
           presetPass ??= createPresetPass();
           const cutsMs = reel ? reel.cutsMs() : motion && !current.look ? cuts.slice(1).map(cut => cut.atMs) : [];
           const seed = current.cutSeed ?? 0;
-          const moment = presetFrame(presetLook, presetTake, { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed });
+          const at = { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed };
+          const moment = withTechnique(presetFrame(presetLook, presetTake, at), current.technique, at);
           picture = presetPass.draw(picture, style === 'treatment' ? fitTreatment(moment, current.treatment) : moment, ms, seed, app.renderer);
         }
         const beat = calmBeat(reaction.beat, current.grade);
@@ -519,7 +524,8 @@ function presetCutOf(opts: PackRendererOpts) {
   const take = opts.presetTake ?? '';
   // A step-printed take's frame rate is part of its look, so a look or Riso that brings only the cut plays smoothly.
   const stepMs = cutOnly(opts) ? 0 : presetStepMs(preset, take);
-  return { rhythm: presetRhythm(preset, take), dissolveMs: TRANSITION[preset](take) === 'dissolve' ? DISSOLVE_MS : 0, stepMs };
+  const rhythm = presetRhythm(preset, take);
+  return { rhythm: opts.technique?.id === 'velocity' ? { ...rhythm, ramp: true } : rhythm, dissolveMs: TRANSITION[preset](take) === 'dissolve' ? DISSOLVE_MS : 0, stepMs };
 }
 
 /** Before a shelf of still cards is drawn, each at its `frame`: the pictures they show are fetched side by side (see `warmStills`). */

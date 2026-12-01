@@ -130,7 +130,7 @@ function packOpts(
     ...(slot.treatment ? { treatment: slot.treatment, treatmentVariant: slot.treatmentVariant } : {}),
     // Screenshot's phone shows the time on this device when the card is drawn or downloaded.
     ...(slot.treatment === 'screenshot' ? { clock: clockNow() } : {}),
-    ...(slot.preset && !('effectId' in drawn) && !('plateId' in drawn) ? { preset: slot.preset, presetTake: slot.presetTake } : {}),
+    ...(slot.preset && !('effectId' in drawn) && !('plateId' in drawn) ? { preset: slot.preset, presetTake: slot.presetTake, ...(slot.technique ? { technique: slot.technique } : {}) } : {}),
     ...(slot.cutSeed != null ? { cutSeed: slot.cutSeed } : {}),
     ...(slot.grade ? { grade: slot.grade } : {}),
     cues: lyrics ? composition.cues : [],
