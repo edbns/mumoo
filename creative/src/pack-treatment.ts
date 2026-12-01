@@ -309,7 +309,8 @@ const TURNED_PAD = 90;
 /** How many of the last frames the live preview keeps for Stutter to rock back over (over 130 ms at 60 fps). */
 const STUTTER_RECENT = 10;
 
-export function createTreatmentWorld(): TreatmentWorld {
+/** `resolution`: the renderer's (below 1 for the preview, which draws fewer pixels). */
+export function createTreatmentWorld(resolution = 1): TreatmentWorld {
   const root = new Container();
   const backdrop = new Graphics();
   const blurred = new Sprite();
@@ -332,7 +333,7 @@ export function createTreatmentWorld(): TreatmentWorld {
   const fisheye = makeFilter(FISHEYE, 'treatment-fisheye', { uBend: 1, uRadius: LENS_RADIUS, uReach: 0.7, uAspect: HEIGHT / WIDTH, uCentreY: LENS_CY });
   const grain = makeFilter(GRAIN, 'treatment-grain', { uTime: 0, uAmount: 0.2, uSize: 2, uFlicker: 0, uScratch: 0, uHalation: 0, uSepia: 0, uFade: 0, uEnergy: 0, uAspect: HEIGHT / WIDTH });
   // Broken Screen's frozen blocks hold the frame of the last hit: it is copied here when the hit lands, while the card plays through.
-  const frozenRt = RenderTexture.create({ width: WIDTH, height: HEIGHT, resolution: 1 });
+  const frozenRt = RenderTexture.create({ width: WIDTH, height: HEIGHT, resolution });
   let frozenFor = '';
   let frozenStage = -1;
   let frozen = false;
@@ -358,7 +359,7 @@ export function createTreatmentWorld(): TreatmentWorld {
   root.addChildAt(chat.root, root.getChildIndex(type.root));
 
   function rt(current: RenderTexture | null, w = WIDTH, h = HEIGHT) {
-    return current ?? RenderTexture.create({ width: w, height: h, resolution: 1 });
+    return current ?? RenderTexture.create({ width: w, height: h, resolution });
   }
 
   function paint(texture: Texture, renderer: Renderer, into: RenderTexture, filters: Filter[] = []) {

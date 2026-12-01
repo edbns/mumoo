@@ -114,6 +114,8 @@ function make(fragment: string, name: string, initial: Record<string, number>) {
   const filter = new Filter({
     glProgram: GlProgram.from({ vertex: VERTEX, fragment, name }),
     resources: { lookUniforms: group },
+    // Drawn at the size of what it draws into: the preview's smaller frame, or the cloud's full one.
+    resolution: 'inherit',
   });
   return { filter, set: (values: Record<string, number>) => { Object.assign(group.uniforms, values); } };
 }

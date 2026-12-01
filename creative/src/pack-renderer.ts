@@ -48,6 +48,11 @@ import type { TypeEmphasis, TypeFinish } from './type-finish';
 /** Shelf card / live preview size (9× fewer pixels than the 1080×1920 export frame). */
 export const PREVIEW_WIDTH = 360;
 export const PREVIEW_HEIGHT = 640;
+/**
+ * The shelf draws its frames at half the export's size: twice the card's pixels, a quarter of the export's work, so a slow laptop still
+ * plays the card as video. The cloud draws at full size.
+ */
+const PREVIEW_DRAW_SCALE = 0.5;
 
 export type PackRendererOpts = {
   /** How long the creative is: the clip's length (15 s, or all of a shorter song); 15 s when absent. The cloud sets it from the audio it is sent. */
@@ -172,6 +177,8 @@ export async function createPackRenderer(
   opts: PackRendererOpts,
   /** Edge smoothing on the whole surface. The cloud turns it off for Dust: its grains are already soft, and it costs 6× the time there. */
   antialias = true,
+  /** Pixels drawn per pixel of the 1080×1920 frame. */
+  scale = 1,
 ): Promise<PackRenderer> {
   const app = new Application();
   let initialized = false;
@@ -264,8 +271,8 @@ export async function createPackRenderer(
   }
 
   try {
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
+    canvas.width = WIDTH * scale;
+    canvas.height = HEIGHT * scale;
     await app.init({
       canvas,
       width: WIDTH,
@@ -275,7 +282,7 @@ export async function createPackRenderer(
       sharedTicker: false,
       antialias,
       background: '#000000',
-      resolution: 1,
+      resolution: scale,
     });
     initialized = true;
     app.ticker.stop();
@@ -287,7 +294,7 @@ export async function createPackRenderer(
     // Cancelling the event is what allows the browser to give the surface back; we make a fresh renderer instead of waiting for it.
     canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); contextLost = true; });
 
-    scene = createPackScene();
+    scene = createPackScene(scale);
     app.stage.addChild(scene.root);
     const gradeFilter = new ColorMatrixFilter();
 
@@ -425,7 +432,7 @@ export async function createPackRenderer(
         // The preset's pass: the picture through its camera, colour and texture, timed to the edit's cuts and the drums.
         let picture = ownBackdrop ? (motion?.texture ?? photoTexture) : still;
         if (presetLook && picture) {
-          presetPass ??= createPresetPass();
+          presetPass ??= createPresetPass(scale);
           const cutsMs = reel ? reel.cutsMs() : motion && !current.look ? cuts.slice(1).map(cut => cut.atMs) : [];
           const seed = current.cutSeed ?? 0;
           const at = { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed };
@@ -506,9 +513,7 @@ async function sharedRenderer(opts: PackRendererOpts): Promise<PackRenderer> {
     return shared;
   }
   const offscreen = document.createElement('canvas');
-  offscreen.width = WIDTH;
-  offscreen.height = HEIGHT;
-  shared = await createPackRenderer(offscreen, opts);
+  shared = await createPackRenderer(offscreen, opts, true, PREVIEW_DRAW_SCALE);
   return shared;
 }
 

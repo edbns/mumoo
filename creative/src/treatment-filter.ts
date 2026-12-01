@@ -41,6 +41,8 @@ export function makeFilter(fragment: string, name: string, initial: Record<strin
   const filter = new Filter({
     glProgram: GlProgram.from({ vertex: VERTEX, fragment, name }),
     resources: { treatmentUniforms: group, ...textures },
+    // Drawn at the size of what it draws into: the preview's smaller frame, or the cloud's full one.
+    resolution: 'inherit',
   });
   return {
     filter,

@@ -157,6 +157,8 @@ export function makeText(label: string, o: TextOpts): Text {
       wordWrap: false,
       ...shadowOf(o),
     },
+    // Full size even in the smaller preview: drawn below it, the soft shadow of a dark word lands across its letters.
+    resolution: 1,
   });
   text.anchor.set(o.anchorX ?? 0.5, 0.5);
   text.alpha = o.alpha ?? 1;

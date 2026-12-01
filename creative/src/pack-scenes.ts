@@ -22,7 +22,7 @@ export type PackScene = {
 };
 
 /** Build the pack scene graph once; update() shows the world for the style and hides the others. */
-export function createPackScene(): PackScene {
+export function createPackScene(resolution = 1): PackScene {
   const root = new Container();
   // Our photography: a picture behind the lyric type.
   const picture = createPictureWorld();
@@ -35,7 +35,7 @@ export function createPackScene(): PackScene {
   let riso: { photo: RisoPhoto; seed: number; world: RisoWorld } | null = null;
   let knockout: { seed: number; world: WindowWorld } | null = null;
   let figure: SilhouetteWorld | null = null;
-  const treatment = createTreatmentWorld();
+  const treatment = createTreatmentWorld(resolution);
   const printLayer = new Container();
   root.addChild(picture.root, pulise.root, dustLayer, printLayer, treatment.root);
 

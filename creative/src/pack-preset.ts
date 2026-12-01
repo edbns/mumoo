@@ -57,6 +57,8 @@ uniform float uHaG;
 uniform float uHaB;
 uniform float uGrain;
 uniform float uGrainSize;
+// The pass's pixels per pixel of the frame (below 1 in the preview): grain and scanlines are sized in the frame's pixels.
+uniform float uScale;
 uniform float uChroma;
 uniform float uTracking;
 uniform float uScan;
@@ -171,12 +173,12 @@ void main(void) {
     c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(burn, 0.0, 1.0));
   }
   if (uGrain > 0.0) {
-    float g = hash(floor(gl_FragCoord.xy / uGrainSize) + frame * vec2(17.0, 31.0)) - 0.5;
+    float g = hash(floor(gl_FragCoord.xy / uScale / uGrainSize) + frame * vec2(17.0, 31.0)) - 0.5;
     float mid = 1.0 - abs(dot(c, vec3(0.299, 0.587, 0.114)) - 0.5) * 1.2;
     c += g * uGrain * (0.6 + 0.6 * mid);
   }
   if (uTracking > 0.0) {
-    c *= 1.0 - uScan * 0.5 * (1.0 + sin(gl_FragCoord.y * 1.5708));
+    c *= 1.0 - uScan * 0.5 * (1.0 + sin(gl_FragCoord.y / uScale * 1.5708));
     c += (band * 0.07 + tear * 0.14) * hash(vec2(floor(n.x * 400.0), frame + floor(n.y * 300.0)));
   }
   vec2 v = (n - 0.5) * vec2(1.0, 0.75);
@@ -199,7 +201,7 @@ const NAMES = [
   'uTime', 'uSeed', 'uAspect', 'uZoom', 'uShiftX', 'uShiftY', 'uRotate', 'uWhip', 'uZoomBlur', 'uBarrel',
   'uExposure', 'uContrast', 'uSaturation', 'uLift', 'uCrush', 'uShR', 'uShG', 'uShB', 'uHiR', 'uHiG', 'uHiB', 'uMono',
   'uHalation', 'uHaR', 'uHaG', 'uHaB', 'uGrain', 'uGrainSize', 'uChroma', 'uTracking', 'uScan', 'uSoften', 'uSharpen',
-  'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB',
+  'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
 ] as const;
 
 /** The REC display's face: a pixel face of the catalogue, loaded with the card's own (pack-renderer.ts). */
@@ -231,12 +233,14 @@ function greyOf(key: string, canvas: HTMLCanvasElement) {
   return grey;
 }
 
-export function createPresetPass(): PresetPass {
+/** `resolution`: the renderer's (below 1 for the preview, which draws fewer pixels). */
+export function createPresetPass(resolution = 1): PresetPass {
   const group = new UniformGroup(Object.fromEntries(NAMES.map(name => [name, { value: 0, type: 'f32' as const }])));
-  const filter = new Filter({ glProgram: GlProgram.from({ vertex: VERTEX, fragment: FRAGMENT, name: 'edit-preset' }), resources: { presetUniforms: group } });
+  const filter = new Filter({ glProgram: GlProgram.from({ vertex: VERTEX, fragment: FRAGMENT, name: 'edit-preset' }), resources: { presetUniforms: group }, resolution: 'inherit' });
   const sprite = new Sprite();
   sprite.filters = [filter];
-  const target = RenderTexture.create({ width: WIDTH, height: HEIGHT, resolution: 1 });
+  // The preview's pass is a smaller picture, not a lower resolution one: drawing masked lyrics after a pass of another resolution clips them wrong.
+  const target = RenderTexture.create({ width: Math.round(WIDTH * resolution), height: Math.round(HEIGHT * resolution), resolution: 1 });
 
   const rec = new Container();
   const dot = new Graphics();
@@ -250,12 +254,13 @@ export function createPresetPass(): PresetPass {
   time.position.set(WIDTH - REC_MARGIN, HEIGHT - REC_MARGIN - 52);
   date.position.set(WIDTH - REC_MARGIN, HEIGHT - REC_MARGIN);
   rec.addChild(dot, recLabel, time, date);
+  rec.scale.set(resolution);
 
   return {
     draw(picture, frame, ms, seed, renderer) {
       const { look } = frame;
       Object.assign(group.uniforms, {
-        uTime: ms / 1000, uSeed: (seed % 1000) / 1000, uAspect: HEIGHT / WIDTH,
+        uTime: ms / 1000, uSeed: (seed % 1000) / 1000, uAspect: HEIGHT / WIDTH, uScale: resolution,
         uZoom: frame.zoom, uShiftX: frame.shiftX, uShiftY: frame.shiftY, uRotate: frame.rotate,
         uWhip: frame.whipBlur, uZoomBlur: frame.zoomBlur, uBarrel: look.barrel,
         uExposure: look.exposure, uContrast: look.contrast, uSaturation: look.saturation, uLift: look.lift, uCrush: look.crush,
@@ -268,8 +273,8 @@ export function createPresetPass(): PresetPass {
         uEdgeBlur: look.edgeBlur, uFlR: frame.flashTint[0], uFlG: frame.flashTint[1], uFlB: frame.flashTint[2],
       });
       sprite.texture = picture;
-      sprite.width = WIDTH;
-      sprite.height = HEIGHT;
+      sprite.width = target.width;
+      sprite.height = target.height;
       renderer.render({ container: sprite, target, clear: true });
       if (frame.rec) {
         dot.clear();
