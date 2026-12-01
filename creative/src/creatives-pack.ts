@@ -25,7 +25,7 @@ import type { CoverRead } from './cover-palette';
 import { dealLooks, isLookFamily, liveLookTitle, type LiveLookId, type LookFamily } from './live-look-deal';
 import { coloursFor } from './genre-guide';
 import { colourFit, inLane, learnedDraw, learnedNudge, libraryFit, pickLibrary, showing, usualRate, wantsOf, type Learned, type LibraryPicture, type LibraryWanted } from './library-pick';
-import { boardForRow, songBoards, songCrate } from './boards';
+import { boardForRow, songBoards, songCrate, soundBoard } from './boards';
 import {
   dealTreatments,
   isTreatmentId,
@@ -55,7 +55,8 @@ export type ShelfRow = 'photography' | LookFamily | TreatmentId | 'riso' | 'wind
  * never redraws (or re-renders) another:
  *   lyrics  'switch': the row has its own Lyrics on/off. 'always': made of the lyrics, so there is no switch.
  *   picture the row draws a picture ('any': a photo, video or GIF), ours until the person uploads their own (the shelf has one upload for all of them).
- * The shelf shows one creative of each row. Every row has its own Refresh, and "More" deals the rest of its four.
+ * The shelf shows one creative of each row the song's mood board takes (`BOARD_LEAVES_OUT`), eight rows at a time, most downloaded
+ * lately first; each Refresh shows the next eight, each dealing a new creative.
  */
 export type ShelfRowDef = { id: ShelfRow; title: string; lyrics: 'switch' | 'always'; picture?: 'any' };
 export const SHELF_ROWS: readonly ShelfRowDef[] = [
@@ -76,15 +77,29 @@ export const SHELF_ROWS: readonly ShelfRowDef[] = [
   { id: 'pulise', title: 'Pulse', lyrics: 'always' },
   // Dust is no longer dealt; its cards still render.
 ];
+/** The templates a song of each mood board never gets (the owner's list of 1 Dec 2026); a song no board fits gets them all. */
+export const BOARD_LEAVES_OUT: Readonly<Record<string, readonly ShelfRow[]>> = {
+  'rave-warehouse': ['silhouette', 'window', 'pulise', 'screenshot'],
+  'sunset-coast': ['broken', 'ascii', 'halftone', 'thermal', 'screenshot'],
+  'street-concrete': ['broken', 'ascii', 'screenshot', 'thermal'],
+  'block-party': ['silhouette', 'screenshot'],
+  'luxury-flex': ['broken', 'ascii', 'screenshot', 'thermal'],
+  'night-neon': ['broken', 'stutter', 'halftone', 'window', 'screenshot', 'pulise', 'thermal', 'sideways', 'fisheye', 'collage'],
+  'intimate-velvet': ['triptych', 'broken', 'halftone', 'stutter', 'bento', 'fisheye', 'sideways', 'thermal', 'screenshot', 'pulise', 'window'],
+  'live-raw': ['pulise', 'window', 'screenshot', 'riso', 'sideways', 'fisheye', 'collage', 'silhouette'],
+  'pop-studio': ['silhouette', 'broken', 'screenshot', 'halftone', 'stutter', 'thermal', 'sideways'],
+  'horizon-soul': ['broken', 'stutter', 'thermal', 'sideways', 'window', 'pulise', 'screenshot', 'riso', 'fisheye', 'halftone'],
+};
+
 /** What the person's own picture is: a photo (with its cut-out), or a video or GIF. */
 export type OwnKind = 'photo' | 'motion';
 /**
  * The rows of the shelf for a song and the person's own picture. With no words, only the rows that work without them
  * (Window, Pulse and Screenshot are made of the lyrics). With any picture of their own, only the rows that draw a picture
- * (Pulise takes none, so it leaves).
+ * (Pulise takes none, so it leaves). With the song's mood board (`shelfBoard`), only the rows that board takes.
  */
-export const rowsFor = (noLyrics: boolean, own: OwnKind | null = null): readonly ShelfRowDef[] =>
-  SHELF_ROWS.filter(def => !(noLyrics && def.lyrics === 'always') && !(own && !def.picture));
+export const rowsFor = (noLyrics: boolean, own: OwnKind | null = null, board: string | null = null): readonly ShelfRowDef[] =>
+  SHELF_ROWS.filter(def => !(noLyrics && def.lyrics === 'always') && !(own && !def.picture) && !BOARD_LEAVES_OUT[board ?? '']?.includes(def.id));
 const ROW_SIZE = 4;
 
 export type CreativesPackSlot = {
@@ -318,6 +333,12 @@ const UNGRADED: readonly ShelfRow[] = ['riso', 'window', 'silhouette'];
 
 /** Riso: a cut-out photo (person print) or a video/GIF (whole-frame print). */
 const risoCapable = (item: LibraryPicture) => (item.kind === 'photo' ? Boolean(item.cutoutUrl) : Boolean(item.motionUrl));
+
+/** The mood board of the song's sound (`soundBoard`), which decides the templates on its shelf (`rowsFor`); null when none fits it. */
+export function shelfBoard(profile: CreativeProfileV1): string | null {
+  const { intent, meaning, genre } = readSong(profile);
+  return soundBoard(libraryWanted(profile, meaning, genre, intent), profile.clip.sourceSha256)?.id ?? null;
+}
 
 /** The library pictures a row of single pictures is dealt for this song and Refresh, best fitting first. */
 export function libraryHand(profile: CreativeProfileV1, generation: number, library: readonly LibraryPicture[]): LibraryPicture[] {

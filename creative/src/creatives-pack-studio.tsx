@@ -3,7 +3,7 @@ import { FPS, FULL_CLIP_MS, playheadFrame, type Composition, type ImpactMusic } 
 import { songAccents } from './pack-director';
 import type { CreativeProfileV1 } from './creative-profile';
 import { posterFrame } from './lyric-motion';
-import { isLookRow, isTreatmentRow, recommendRow, rowsFor, shelfOrder, SHELF_ROWS, type CreativesPackSlot, type Deal, type OwnKind, type PlateRef, type ShelfRow } from './creatives-pack';
+import { isLookRow, isTreatmentRow, recommendRow, rowsFor, shelfBoard, shelfOrder, SHELF_ROWS, type CreativesPackSlot, type Deal, type OwnKind, type PlateRef, type ShelfRow } from './creatives-pack';
 import { cardThumbnail, songKeyOf, type Cart, type CartItem } from './cart';
 import type { CartDownload } from './use-cart-download';
 import { launchToTray } from './cart-panel';
@@ -162,6 +162,8 @@ setReelPreview(true);
 
 /** The shelf shows one creative of each template. */
 const LEAD = 1;
+/** Templates on the page at a time (two rows of four), so the browser draws only these; each Refresh shows the next of them. */
+const SHELF_PAGE = 8;
 /** A poster not drawn by then is left for a second try after the rest: one stalled picture never holds the whole shelf. */
 const CARD_DRAW_MS = DRAW_HOLD_MS;
 
@@ -206,6 +208,8 @@ export function CreativesPackStudio({
   useEffect(() => { if (playbackError) console.warn('[creatives] playback', playbackError); }, [playbackError]);
   /** One Refresh for the whole shelf deals every template again. */
   const [controls, setControls] = useState(FRESH_ROWS);
+  /** How many times the shelf has moved on to its next templates. */
+  const [page, setPage] = useState(0);
   /** One Lyrics switch for the whole shelf: off, the templates made of the lyrics leave it and none of the rest shows words. */
   const [lyricsSwitch, setLyricsSwitch] = useState(true);
   /** The approved photos; null until they have been read. */
@@ -245,13 +249,18 @@ export function CreativesPackStudio({
   // This visit's own deal, and what this person was shown before it (read once, so the shelf never reshuffles while they look).
   const [deal] = useState<Deal>(() => ({ seed: dealSeed(), seen: seenLibrary() }));
   /**
-   * The templates on the shelf now: a video or GIF leaves out the ones that need a photo, no lyrics the ones made of them. Their order
-   * is learned from what people download in songs like this one (`shelfOrder`), the same each time for the same song.
+   * The templates of this song: those its mood board takes (`shelfBoard`); a video or GIF leaves out the ones that need a photo, no
+   * lyrics the ones made of them. Their order is learned from what people download in songs like this one lately (`shelfOrder`), the
+   * same each time for the same song.
    */
-  const shelf = useMemo(() => shelfOrder(rowsFor(textless, ownKind), learning, profile), [textless, ownKind, learning, profile]);
-  /** Where a template is on the shelf now (0 is the top), told with each card so Learning can tell a good template from a high one. */
+  const shelf = useMemo(() => shelfOrder(rowsFor(textless, ownKind, shelfBoard(profile)), learning, profile), [textless, ownKind, learning, profile]);
+  /** The templates on the page now: the next `SHELF_PAGE` of the shelf's order at each Refresh, round again after its last. */
+  const onPage = shelf.length <= SHELF_PAGE ? shelf
+    : Array.from({ length: SHELF_PAGE }, (_, index) => shelf[(page * SHELF_PAGE + index) % shelf.length]);
+  const onPageKey = onPage.map(def => def.id).join(',');
+  /** Where a template is on the page now (0 is the top), told with each card so Learning can tell a good template from a high one. */
   const placeOf = (row: ShelfRow) => {
-    const place = shelf.findIndex(def => def.id === row);
+    const place = onPage.findIndex(def => def.id === row);
     return place < 0 ? undefined : place;
   };
   /** The person's own picture, for a template that draws one. */
@@ -293,8 +302,8 @@ export function CreativesPackStudio({
   const pictureIds = own?.id ?? (ownPool ? `own:${readyIds}` : 'ours');
 
   const view = useMemo(() => Object.fromEntries(SHELF_ROWS.map((def): [ShelfRow, RowView] => {
-    // Not on the shelf now (made of the lyrics and there are none, or needs a photo and the picture is a video): nothing is dealt, drawn or paid for.
-    if (!shelf.some(item => item.id === def.id)) return [def.id, { slots: [], note: '' }];
+    // Not on the page now (another page's, not its board's, made of the lyrics and there are none, or needs a photo and the picture is a video): nothing is dealt, drawn or paid for.
+    if (!onPage.some(item => item.id === def.id)) return [def.id, { slots: [], note: '' }];
     // Riso needs cut-out photos or library videos/GIFs (or the person's own picture).
     if (def.id === 'riso' && !own && !ownPool) {
       if (plates === null || library === null) {
@@ -316,14 +325,14 @@ export function CreativesPackStudio({
     profile.clip.sourceSha256, profile.musicAnalysis, profile.lyricMeaning, creatorKey, lyricKey,
     controls, plates, hasLyrics, textless, pictureIds, ownKind, uploads.signedIn, uploads.pending,
     // What the library (or the person's own pool) holds, not the links to it (they are renewed all the time).
-    dealtKey, learning,
+    dealtKey, learning, onPageKey,
   ]);
   /** The cards on the page, in order: each template's first creative, and the rest of its four where the person asked for more. */
   // With their own media on the shelf, no card shows ours: not our library, an approved photo, or a look baked on one.
   const showsOurs = (slot: CreativesPackSlot) => ownPool !== null && !ownFor(slot.row) && ownPoolIds(slot).length === 0
     && Boolean(slot.effectId || slot.plateId || slot.libraryId || slot.reelIds);
   const cards = uploads.batchPercent !== null ? []
-    : shelf.flatMap(def => view[def.id].slots.filter(slot => !showsOurs(slot)).slice(0, LEAD).map(slot => ({ def, slot })));
+    : onPage.flatMap(def => view[def.id].slots.filter(slot => !showsOurs(slot)).slice(0, LEAD).map(slot => ({ def, slot })));
   const pack = cards.map(card => card.slot);
   const allReady = cards.every(card => readyCards.has(card.slot.id));
 
@@ -534,7 +543,7 @@ export function CreativesPackStudio({
     setPlayingId(null);
   }
 
-  /** One Refresh for the whole shelf: every template deals a new creative. */
+  /** One Refresh for the whole shelf: the next templates, each dealing a new creative. */
   function refreshShelf() {
     stopPlayback();
     // Back to the top, so the new cards are seen from the first row, with any notice above them.
@@ -542,6 +551,7 @@ export function CreativesPackStudio({
     // One report for the whole shelf, not one per template.
     if (shelf[0]) reportRefresh(token, profile, controls[shelf[0].id].generation + 1);
     setControls(current => Object.fromEntries(SHELF_ROWS.map(def => [def.id, { generation: current[def.id].generation + 1 }])) as Record<ShelfRow, RowControls>);
+    setPage(current => current + 1);
   }
 
   /** A card goes into the cart exactly as it is now, so refreshing its row afterwards cannot lose it. */
@@ -715,7 +725,7 @@ export function CreativesPackStudio({
     </div>}
     <UploadProgress uploads={uploads} />
     {!textless && !hasLyrics && <p className="hint text-center" role="status">Check your lyric timing, or switch lyrics off.</p>}
-    {uploads.batchPercent === null && SHELF_ROWS.map(def => view[def.id].note ? <p key={def.id} className="hint text-center" role="status">{view[def.id].note}</p> : null)}
+    {uploads.batchPercent === null && onPage.map(def => view[def.id].note ? <p key={def.id} className="hint text-center" role="status">{view[def.id].note}</p> : null)}
     {cards.length > 0 && <div className="creatives-pack-grid" role="list" aria-busy={!allReady}>
       {cards.map(({ def, slot: item }) => {
         // The cards are shown together, once every one of them is ready.

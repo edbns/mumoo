@@ -190,6 +190,19 @@ export function songBoards(wanted: BoardWanted, items: readonly { boards?: reado
 }
 
 /**
+ * The board of the song's sound, whether or not it has pictures yet (a pop song is Pop & Studio's while that board is still being
+ * filled and its pictures come from another): the board that owns its style, else the best fit; null when no board fits it.
+ */
+export function soundBoard(wanted: BoardWanted, song: string): Board | null {
+  const dealt = BOARDS.filter(board => !board.apart);
+  const named = wanted.style || wanted.subGenre;
+  const owner = named ? dealt.find(board => board.owns?.test(named)) : undefined;
+  if (owner) return owner;
+  const [best] = rankBoards(wanted, new Map(dealt.map(board => [board.id, 1])), song);
+  return best && boardFit(best, wanted) > 0 ? best : null;
+}
+
+/**
  * Boards that share a sound's songs half and half, whichever of them fits best: trap and hip-hop wear the flex and the street alike
  * (the owner's call of 29 Nov 2026), so their reels are edited from both crates, interleaved.
  */
