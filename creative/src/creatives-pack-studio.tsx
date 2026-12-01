@@ -254,10 +254,14 @@ export function CreativesPackStudio({
    * lyrics the ones made of them. Their order is learned from what people download in songs like this one lately (`shelfOrder`), the
    * same each time for the same song.
    */
-  const shelf = useMemo(() => shelfOrder(rowsFor(textless, ownKind, shelfBoard(profile)), learning, profile), [textless, ownKind, learning, profile]);
-  /** The templates on the page now: the next `SHELF_PAGE` of the shelf's order at each Refresh, round again after its last. */
-  const onPage = shelf.length <= SHELF_PAGE ? shelf
-    : Array.from({ length: SHELF_PAGE }, (_, index) => shelf[(page * SHELF_PAGE + index) % shelf.length]);
+  const shelf = useMemo(() => shelfOrder(rowsFor(noLyrics, ownKind, shelfBoard(profile)), learning, profile), [noLyrics, ownKind, learning, profile]);
+  /**
+   * The templates on the page now: the next `SHELF_PAGE` of the shelf's order at each Refresh, round again after its last. Switching the
+   * lyrics off only takes away the ones made of them: the rest stay where they are.
+   */
+  const onPage = (shelf.length <= SHELF_PAGE ? shelf
+    : Array.from({ length: SHELF_PAGE }, (_, index) => shelf[(page * SHELF_PAGE + index) % shelf.length]))
+    .filter(def => !textless || def.lyrics !== 'always');
   const onPageKey = onPage.map(def => def.id).join(',');
   /** Where a template is on the page now (0 is the top), told with each card so Learning can tell a good template from a high one. */
   const placeOf = (row: ShelfRow) => {

@@ -310,7 +310,8 @@ export async function createPackRenderer(
 
     scene = createPackScene(scale);
     app.stage.addChild(scene.root);
-    const gradeFilter = new ColorMatrixFilter();
+    // At the surface's own resolution: at another, a filter inside it (a live look, a treatment's) is clipped to a corner of the preview.
+    const gradeFilter = new ColorMatrixFilter({ resolution: 'inherit' });
 
     return {
       canvas,
