@@ -151,6 +151,9 @@ test('house or techno: an electronic pick is questioned only with the guardrails
   assert.deepEqual(checkPick(techno, rows, 'e'.repeat(64), house, { guardrails: true }), { style: 'techno', genre: 'Electronic & Dance (EDM)', subGenre: 'Techno' });
   assert.equal(checkPick(techno, rows, 'e'.repeat(64), { ...house, style: 'techno', subGenre: 'Techno' }, { guardrails: true }), null);
   assert.equal(checkPick(techno, rows, 'e'.repeat(64), { ...house, style: 'synthwave', subGenre: 'Synthwave / Vaporwave' }, { guardrails: true }), null, 'only house against techno');
+  const keptAsHouse = [...rows, row('e', 'house music', 'House', toward(techno, 1, 0.9), 'Electronic & Dance (EDM)')];
+  assert.equal(checkPick(techno, keptAsHouse, 'e'.repeat(64), house, { guardrails: true }), null, 'a song already kept as the pick is not asked again');
+  assert.ok(checkPick(techno, keptAsHouse, 'e'.repeat(64), { ...house, style: 'deep house', subGenre: 'Deep House' }, { guardrails: true }), 'another pick for it still is');
 
   const between = toward(lane('house'), 0, 0);
   const even = [row('a', 'techno', 'Techno', between, 'Electronic & Dance (EDM)'), row('b', 'house music', 'House', between, 'Electronic & Dance (EDM)')];
