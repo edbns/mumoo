@@ -104,6 +104,12 @@ const look = (overrides: Partial<PresetLook>): PresetLook => ({
   ...overrides,
 });
 
+/** No colour and no texture: the picture as it was filmed (a Wild Card keeps a preset's camera and cuts, not its look). */
+export const PLAIN_LOOK = look({ vignette: 0 });
+
+/** The moment with the preset's colour, texture, tape tear and camcorder display taken off; its camera, flashes and leaks stay. */
+export const plainFrame = (frame: PresetFrame): PresetFrame => ({ ...frame, look: PLAIN_LOOK, tear: 0, rec: null });
+
 /** Each preset's colour and texture, by take. */
 export const LOOKS: Record<PresetId, Record<string, PresetLook>> = {
   // Kodak Portra (warm daylight) and Vision3 (tungsten cinema): warm, lifted shadows, a fine 16mm grain, a little halation.

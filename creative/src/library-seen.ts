@@ -32,6 +32,25 @@ export function rememberSeen(ids: readonly string[]) {
   try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* private mode: the next deal simply knows less */ }
 }
 
+const MEMES_KEY = 'mumoo-seen-memes';
+/** Every meme a Wild Card can open on, and more: a person goes round them all before one comes back. */
+const MEMES_KEEP = 600;
+
+/** The memes Wild Cards opened on in this browser, as `seenLibrary` tells pictures. */
+export function seenMemes(): Map<string, number> {
+  let list: string[] = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(MEMES_KEY) ?? '[]');
+    list = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
+  } catch { /* nothing remembered */ }
+  return new Map(list.map((id, at) => [id, (at + 1) / list.length]));
+}
+
+export function rememberMeme(id: string) {
+  const list = [...[...seenMemes().keys()].filter(other => other !== id), id].slice(-MEMES_KEEP);
+  try { localStorage.setItem(MEMES_KEY, JSON.stringify(list)); } catch { /* private mode: the next Wild Card simply knows less */ }
+}
+
 function shuffled<T>(list: T[]): T[] {
   const draws = new Uint32Array(list.length);
   crypto.getRandomValues(draws);

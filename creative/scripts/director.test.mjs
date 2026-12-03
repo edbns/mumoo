@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
-const { planReel, segmentAt, clipMsAt, pieces, songAccents, splitReel, OPENING_SKIP_MS } = await server.ssrLoadModule('/src/pack-director.ts');
+const { planReel, segmentAt, clipMsAt, pieces, songAccents, splitReel, OPENING_SKIP_MS, OPENER_MS } = await server.ssrLoadModule('/src/pack-director.ts');
 await server.close();
 
 const DURATION = 15000;
@@ -238,4 +238,28 @@ test('a split screen: every tile cuts on the same beats, each on another picture
   }
   const few = planReel([CLIP, PHOTO], MUSIC, 1, DURATION);
   assert.equal(splitReel(few, 3)[2].length, few.length);
+});
+
+test('a Wild Card opens on the last two seconds of its meme, to the cut nearest them, and the edit never shows it again', () => {
+  const MEME = { kind: 'clip', shots: [[0, 1200], [1200, 5600]] };
+  const assets = [MEME, CLIP, PHOTO, SHORT, PHOTO, CLIP];
+  for (const seed of [0, 1, 2, 3, 9]) {
+    const segments = planReel(assets, MUSIC, seed, DURATION, undefined, [], 0);
+    const [opener, ...rest] = segments;
+    assert.equal(opener.asset, 0);
+    assert.equal(opener.atMs, 0);
+    assert.ok(opener.endMs >= 1500 && opener.endMs <= 2600, `${opener.endMs}`);
+    assert.equal(opener.pieceEndMs, 5600, 'played up to the end of the meme');
+    assert.equal(opener.fromMs, 5600 - opener.endMs, 'from as far before its end as it is on screen');
+    assert.equal(clipMsAt(opener, opener.endMs - 1), 5599);
+    assert.ok(rest.length && rest.every(segment => segment.asset !== 0), 'the meme once only');
+    assert.equal(segments.at(-1).endMs, DURATION, 'no loop back to the meme at the end');
+    for (const [i, segment] of segments.entries()) if (i > 0) assert.equal(segment.atMs, segments[i - 1].endMs);
+    const plain = planReel(assets.slice(1), MUSIC, seed, DURATION);
+    assert.ok(plain.some(segment => segment.atMs === opener.endMs) || opener.endMs === OPENER_MS, 'the meme hands over on a cut of the edit');
+  }
+  const short = { kind: 'clip', shots: [[0, 900]] };
+  const opener = planReel([short, CLIP, PHOTO], MUSIC, 4, DURATION, undefined, [], 0)[0];
+  assert.equal(opener.fromMs, 0, 'a meme shorter than its place plays from its start');
+  assert.deepEqual(planReel([PHOTO, CLIP, PHOTO], MUSIC, 4, DURATION, undefined, [], 0), planReel([PHOTO, CLIP, PHOTO], MUSIC, 4, DURATION), 'a photo is no opener');
 });

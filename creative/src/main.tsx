@@ -13,7 +13,7 @@ import { MusicAnalysisRunner } from './music-analysis-runner';
 import { StylePrintRunner, useClipTempo, useStyleGuess } from './style-print-runner';
 import { useLyricMeaning } from './lyric-meaning-cloud';
 import { useHeardLyrics } from './heard-lyrics';
-import { SHELF_ROWS } from './creatives-pack';
+import { rowTitle } from './creatives-pack';
 import { forgetCarts, ownIdsOf, useCart, songKeyOf } from './cart';
 import { CartPanel, ChooseFewer, ChosenBar, DownloadNotice, type CartAction, type CartLine, type ChosenLimit } from './cart-panel';
 import { CREDITS_BOUGHT, TOO_MANY_CHOSEN, askToBuyCredits, type TooMany } from './credit-events';
@@ -456,7 +456,7 @@ function App() {
     const own = ownIdsOf(item);
     return {
       item,
-      title: `${SHELF_ROWS.find(row => row.id === item.row)?.title ?? ''} · ${!own.length ? item.slot.label : own.length > 1 ? 'Your pictures' : 'Your picture'}`,
+      title: `${rowTitle(item.row)} · ${!own.length ? item.slot.label : own.length > 1 ? 'Your pictures' : 'Your picture'}`,
       // Every one of its own pictures must still be there: the cloud is not given a reel with one missing.
       available: own.length ? checkingPictures || own.every(id => (uploads.list ?? []).some(candidate => candidate.id === id && candidate.status === 'ready' && candidate.url))
         : !gone.has(item.id),

@@ -194,6 +194,7 @@ const R2 = 'https://abc123.r2.cloudflarestorage.com/bucket/library/x?X-Amz-Signa
 const filter = { style: 'filter', font: 'Anton', fontSecondary: 'Anton', layout: { rotate: 0, scaleBias: 1, cut: 0, seed: 3 }, cues: [], fallbackText: '', typeStyle: 'karaoke', look: 'thermal' };
 const reelOf = (...entries) => entries.map(entry => ({ kind: 'photo', url: R2, ...entry }));
 const card = (change, media = []) => ({ opts: { ...filter, ...change }, media });
+const wild = { look: undefined, preset: 'kodak', presetTake: 'portra-drift' };
 const riso = { style: 'riso', inkSet: 'pink-blue', layout: { rotate: 0, scaleBias: 1, cut: 0, seed: 3 } };
 
 const cases = {
@@ -226,6 +227,13 @@ const cases = {
   mixedBySubject: [card({ reel: reelOf({ subject: 'city_street', angle: 'aerial' }, { kind: 'clip', subject: 'crowd_party', angle: 'close-up' }) }), true],
   subjectNotAWord: [card({ reel: reelOf({ subject: '<script>' }, {}) }), false],
   angleNotAString: [card({ reel: reelOf({ angle: 3 }, {}) }), false],
+  wildCard: [card({ ...wild, reel: reelOf({ kind: 'clip', shots: [[0, 3000]] }, {}), reelOpener: 0, plainLook: true }), true],
+  openerOnAPhoto: [card({ ...wild, reel: reelOf({}, { kind: 'clip' }), reelOpener: 0 }), false],
+  openerPastTheReel: [card({ ...wild, reel: reelOf({ kind: 'clip' }, {}), reelOpener: 2 }), false],
+  openerNotAPlace: [card({ ...wild, reel: reelOf({ kind: 'clip' }, {}), reelOpener: '0' }), false],
+  openerWithoutAReel: [card({ ...wild, reelOpener: 0 }), false],
+  plainWithoutAPreset: [card({ reel: reelOf({}, {}), plainLook: true }), false],
+  plainNotTrue: [card({ ...wild, reel: reelOf({}, {}), plainLook: 1 }), false],
 };
 
 const python = spawnSync('python3', ['-c', 'import modal'], { encoding: 'utf8' });

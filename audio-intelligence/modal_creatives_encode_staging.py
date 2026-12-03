@@ -55,7 +55,7 @@ OPT_KEYS = {
     "durationMs",
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
-    "motionShots", "reel", "reelPins", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
+    "motionShots", "reel", "reelPins", "reelOpener", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
     "treatment", "treatmentVariant", "preset", "presetTake", "technique", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
@@ -373,6 +373,9 @@ def parse_meta(raw: str) -> dict:
             raise ValueError("technique")
         if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0 < strength <= 1:
             raise ValueError("technique")
+    # A Wild Card: an edit preset's cuts and camera with none of its colour.
+    if "plainLook" in opts and (opts["plainLook"] is not True or "preset" not in opts):
+        raise ValueError("plainLook")
     for key in ("plateId", "effectId"):
         if key in opts and (not isinstance(opts[key], str) or not ID_RE.match(opts[key])):
             raise ValueError(key)
@@ -423,6 +426,12 @@ def parse_meta(raw: str) -> dict:
                 raise ValueError("reelPins")
             if not 0 <= pin["atMs"] <= pin["endMs"] <= 120_000 or not 0 <= pin["asset"] < len(opts["reel"]):
                 raise ValueError("reelPins")
+    if "reelOpener" in opts:
+        # A Wild Card opens on the last moments of one clip of its reel: a place in the reel, never a picture of its own.
+        opener = opts["reelOpener"]
+        reel = opts.get("reel")
+        if type(opener) is not int or not isinstance(reel, list) or not 0 <= opener < len(reel) or reel[opener].get("kind") != "clip":
+            raise ValueError("reelOpener")
     if "typeStyle" in opts and opts["typeStyle"] not in TYPE_STYLES:
         raise ValueError("typeStyle")
     if "typeFinish" in opts and ("typeStyle" not in opts or opts["typeFinish"] not in TYPE_FINISHES):

@@ -3,14 +3,14 @@ import { FPS, FULL_CLIP_MS, playheadFrame, type Composition, type ImpactMusic } 
 import { songAccents } from './pack-director';
 import type { CreativeProfileV1 } from './creative-profile';
 import { posterFrame } from './lyric-motion';
-import { isLookRow, isTreatmentRow, recommendRow, rowsFor, shelfBoard, shelfOrder, SHELF_ROWS, type CreativesPackSlot, type Deal, type OwnKind, type PlateRef, type ShelfRow } from './creatives-pack';
+import { isLookRow, isTreatmentRow, pickMeme, recommendRow, rowsFor, shelfBoard, shelfOrder, SHELF_ROWS, WILD_CARD_ROW, wildCard, wildCardPlace, type CreativesPackSlot, type Deal, type OwnKind, type PlateRef, type ShelfRow } from './creatives-pack';
 import { cardThumbnail, songKeyOf, type Cart, type CartItem } from './cart';
 import type { CartDownload } from './use-cart-download';
 import { launchToTray } from './cart-panel';
 import { NO_GRAPHICS, RELOAD, quietError } from './friendly-error';
 import { reportProblem } from './report-problem';
 import { checkGraphics, dismissTrouble, troubleMessage, useBrowserTrouble, watchPlayback } from './browser-trouble';
-import { AlertTriangleIcon, PauseIcon, PlayIcon } from '@/components/icons';
+import { AlertTriangleIcon, PauseIcon, PlayIcon, SparklesIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { PictureUpload, UploadProgress } from './picture-upload';
 import type { Upload } from './uploads';
@@ -37,7 +37,7 @@ import { LoadingMask } from './loading-mask';
 import { RefreshFloat } from './refresh-float';
 import { loadPunchPlatesManifest } from './punch-plates';
 import { useLibrary } from './use-library';
-import { dealSeed, rememberSeen, seenLibrary } from './library-seen';
+import { dealSeed, rememberMeme, rememberSeen, seenLibrary, seenMemes } from './library-seen';
 import { clockNow } from './pack-screenshot';
 import type { LibraryPicture } from './library-pick';
 import { askToBuyCredits, askToChooseFewer, creditsChanged, videosLeft } from './credit-events';
@@ -136,6 +136,8 @@ function packOpts(
     ...(slot.grade ? { grade: slot.grade } : {}),
     cues: lyrics ? composition.cues : [],
     ...(reelPins.length ? { reelPins } : {}),
+    // A Wild Card opens on its meme only while the meme is still there to open on.
+    ...(slot.wild && slot.preset && 'reel' in drawn && drawn.reel?.[0]?.id === slot.reelIds?.[0] ? { reelOpener: 0, plainLook: true } : {}),
     music,
     lyrics,
     // Our approved photo (Riso) or its baked effect (Our photography), unless the person chose their own picture, which replaces it.
@@ -156,7 +158,7 @@ type RowView = { slots: CreativesPackSlot[]; note: string };
 /** `generation` is how many times the shelf has been refreshed (one Refresh deals every template again). */
 type RowControls = { generation: number };
 
-const FRESH_ROWS = Object.fromEntries(SHELF_ROWS.map(row => [row.id, { generation: 0 }])) as Record<ShelfRow, RowControls>;
+const FRESH_ROWS = Object.fromEntries([...SHELF_ROWS, WILD_CARD_ROW].map(row => [row.id, { generation: 0 }])) as Record<ShelfRow, RowControls>;
 
 // The shelf draws still cards from posters and streams a clip only for the card that plays (`pack-reel.ts`).
 setReelPreview(true);
@@ -264,9 +266,13 @@ export function CreativesPackStudio({
     return ids.every(id => readyOwn.some(item => item.id === id)) ? ids : [];
   };
   // Our approved library fills the shelf until the person uses their own pictures.
-  const { items: library, learning } = useLibrary();
+  const { items: library, memes, learning } = useLibrary();
   // This visit's own deal, and what this person was shown before it (read once, so the shelf never reshuffles while they look).
   const [deal] = useState<Deal>(() => ({ seed: dealSeed(), seen: seenLibrary() }));
+  /** The memes Wild Cards opened on before this visit (read once, so a Wild Card never changes while it is on the page). */
+  const [memesSeen] = useState(seenMemes);
+  /** The Wild Cards the person has turned over. */
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   /**
    * The templates of this song: those its mood board takes (`shelfBoard`); a video or GIF leaves out the ones that need a photo, no
    * lyrics the ones made of them. Their order is learned from what people download in songs like this one lately (`shelfOrder`), the
@@ -290,6 +296,7 @@ export function CreativesPackStudio({
   const onPageKey = onPage.map(def => def.id).join(',');
   /** Where a template is on the page now (0 is the top), told with each card so Learning can tell a good template from a high one. */
   const placeOf = (row: ShelfRow) => {
+    if (row === 'wildcard') return wild?.place;
     const place = onPage.findIndex(def => def.id === row);
     return place < 0 ? undefined : place;
   };
@@ -314,7 +321,7 @@ export function CreativesPackStudio({
   const libraryItem = (id: string | undefined): LibraryPicture | null => {
     if (!id) return null;
     const upload = (uploads.list ?? []).find(item => item.id === id && item.status === 'ready' && item.url);
-    return upload ? asLibraryPicture(upload) : (library ?? []).find(item => item.id === id) ?? null;
+    return upload ? asLibraryPicture(upload) : (library ?? []).find(item => item.id === id) ?? memes.find(item => item.id === id) ?? null;
   };
   /** The pictures and clips of a Director's reel, in the order it opens on them. Null when too few of them are still in the library. */
   const reelOf = (ids: readonly string[] | undefined): Picture | undefined => {
@@ -357,12 +364,30 @@ export function CreativesPackStudio({
     // What the library (or the person's own pool) holds, not the links to it (they are renewed all the time).
     dealtKey, learning, onPageKey,
   ]);
+  const memesKey = memes.map(item => item.id).join(',');
+  /**
+   * Now and then, on a song of the Rave or Block Party board, a Wild Card takes a template's place on the page (`wildCardPlace`): a meme
+   * this person has not seen yet, then an edit dealt only for it. Never with the person's own pictures, which are never mixed with ours.
+   */
+  const wild = useMemo(() => {
+    if (own || ownPool || !library?.length || !memes.length || (!textless && !hasLyrics)) return null;
+    const place = wildCardPlace(profile, page, SHELF_PAGE, deal);
+    if (place === null) return null;
+    const turn = Array.from({ length: page }, (_, earlier) => wildCardPlace(profile, earlier, SHELF_PAGE, deal)).filter(at => at !== null).length;
+    const meme = pickMeme(memes, `${profile.clip.sourceSha256}:${deal.seed ?? ''}`, turn, memesSeen);
+    const slot = meme ? wildCard(profile, page, library, meme, learning, deal) : null;
+    return slot ? { place, slot } : null;
+  }, [profile.clip.sourceSha256, profile.musicAnalysis, profile.lyricMeaning, creatorKey, lyricKey, page, textless, hasLyrics, pictureIds, dealtKey, memesKey, learning]);
+  const wildMeme = wild?.slot.reelIds?.[0];
+  useEffect(() => { if (wildMeme) rememberMeme(wildMeme); }, [wildMeme]);
   /** The cards on the page, in order: each template's first creative, and the rest of its four where the person asked for more. */
   // With their own media on the shelf, no card shows ours: not our library, an approved photo, or a look baked on one.
   const showsOurs = (slot: CreativesPackSlot) => ownPool !== null && !ownFor(slot.row) && ownPoolIds(slot).length === 0
     && Boolean(slot.effectId || slot.plateId || slot.libraryId || slot.reelIds);
-  const cards = onlyOnceEach(uploads.batchPercent !== null ? []
-    : onPage.flatMap(def => view[def.id].slots.filter(slot => !showsOurs(slot)).slice(0, LEAD).map(slot => ({ def, slot }))));
+  const leads = uploads.batchPercent !== null ? []
+    : onPage.flatMap(def => view[def.id].slots.filter(slot => !showsOurs(slot)).slice(0, LEAD).map(slot => ({ def, slot })));
+  if (wild && leads.length) leads.splice(Math.min(wild.place, leads.length - 1), 1, { def: WILD_CARD_ROW, slot: wild.slot });
+  const cards = onlyOnceEach(leads);
   const pack = cards.map(card => card.slot);
   const allReady = cards.every(card => readyCards.has(card.slot.id));
 
@@ -580,7 +605,7 @@ export function CreativesPackStudio({
     window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     // One report for the whole shelf, not one per template.
     if (shelf[0]) reportRefresh(token, profile, controls[shelf[0].id].generation + 1);
-    setControls(current => Object.fromEntries(SHELF_ROWS.map(def => [def.id, { generation: current[def.id].generation + 1 }])) as Record<ShelfRow, RowControls>);
+    setControls(current => Object.fromEntries([...SHELF_ROWS, WILD_CARD_ROW].map(def => [def.id, { generation: current[def.id].generation + 1 }])) as Record<ShelfRow, RowControls>);
     setPage(current => current + 1);
   }
 
@@ -763,6 +788,7 @@ export function CreativesPackStudio({
         const inCart = cart.has(item.id);
         const isPlaying = playing && playingId === item.id;
         const isStarting = startingId === item.id;
+        const hidden = Boolean(item.wild) && !revealed.has(item.id);
         return (
           <div key={item.id} className="creatives-pack-item" role="listitem">
             <div className={`creatives-pack-card${ready ? '' : ' pending'}${inCart ? ' selected' : ''}`}>
@@ -789,9 +815,15 @@ export function CreativesPackStudio({
                 aria-busy={isStarting}
                 onClick={() => void togglePlay(item.id)}
               >{isStarting ? <span className="spinner" aria-hidden="true" /> : isPlaying ? <PauseIcon aria-hidden="true" className="size-5" /> : <PlayIcon aria-hidden="true" className="size-5" />}</button>
+              {hidden && <div className="creatives-pack-wild">
+                <SparklesIcon aria-hidden="true" className="size-7" />
+                <strong>Wild Card</strong>
+                <span>A surprise edit</span>
+                <Button size="sm" disabled={!ready} onClick={() => setRevealed(current => new Set([...current, item.id]))}>Reveal</Button>
+              </div>}
             </div>
             <div className="creatives-pack-caption">
-              <span className="creatives-pack-name">{item.preset ? `${def.title} · ${presetTitle(item.preset)}${SHOW_TECHNIQUE && item.technique ? ` + ${item.technique.id}` : ''}` : def.title}</span>
+              <span className="creatives-pack-name">{item.preset && !hidden ? `${def.title} · ${presetTitle(item.preset)}${SHOW_TECHNIQUE && item.technique ? ` + ${item.technique.id}` : ''}` : def.title}</span>
             </div>
           </div>
         );

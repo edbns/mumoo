@@ -6,7 +6,8 @@ import type { LibraryPicture } from './library-pick';
 /** The links last an hour (and the CDN's copy of the list a few minutes); they are renewed well before that. */
 const RENEW_MS = 10 * 60 * 1000;
 
-type Library = { items: LibraryPicture[] | null; learning: ShelfLearning };
+/** `memes`: the clips of Memes & Funny a Wild Card opens on, never drawn by any other card. */
+type Library = { items: LibraryPicture[] | null; memes: LibraryPicture[]; learning: ShelfLearning };
 
 /** What this person kept before, when they are signed in (`/api/my-shelf`); nothing otherwise, or when it cannot be had. */
 async function keptBefore(): Promise<KeptCard[] | undefined> {
@@ -25,24 +26,25 @@ async function keptBefore(): Promise<KeptCard[] | undefined> {
  * with our own photography, in the brain's own order.
  */
 export function useLibrary(): Library {
-  const [library, setLibrary] = useState<Library>({ items: null, learning: {} });
+  const [library, setLibrary] = useState<Library>({ items: null, memes: [], learning: {} });
   useEffect(() => {
     let alive = true;
     let learned = false;
     const load = async () => {
       const [body, mine] = await Promise.all([
         fetch('/api/library')
-          .then(response => (response.ok ? response.json() as Promise<{ items?: LibraryPicture[] } & ShelfLearning> : null))
+          .then(response => (response.ok ? response.json() as Promise<{ items?: LibraryPicture[]; memes?: LibraryPicture[] } & ShelfLearning> : null))
           .catch(() => null),
         learned ? Promise.resolve(undefined) : keptBefore(),
       ]);
       const items = Array.isArray(body?.items) ? body.items : null;
+      const memes = Array.isArray(body?.memes) ? body.memes : null;
       const object = (value: unknown) => (value && typeof value === 'object' ? value : undefined);
       const everybody: ShelfLearning | null = body && (object(body.cards) || object(body.rows))
         ? { cards: object(body.cards), rows: object(body.rows), lanes: object(body.lanes) } as ShelfLearning : null;
       const learning = everybody || mine?.length ? { ...everybody, ...(mine?.length ? { mine } : {}) } : null;
       if (learning) learned = true;
-      if (alive) setLibrary(current => ({ items: items ?? current.items ?? [], learning: Object.keys(current.learning).length ? current.learning : learning ?? current.learning }));
+      if (alive) setLibrary(current => ({ items: items ?? current.items ?? [], memes: memes ?? current.memes, learning: Object.keys(current.learning).length ? current.learning : learning ?? current.learning }));
     };
     void load();
     const timer = setInterval(() => void load(), RENEW_MS);

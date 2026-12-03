@@ -495,6 +495,32 @@ export async function removeItem(id) {
  * for the shelf (once made) and its shots.
  * Links work for 15 minutes.
  */
+/** The most meme clips a Wild Card is dealt from. */
+const MEMES_MAX = 500;
+
+/**
+ * The clips of Memes & Funny (`funny-memes`, a board kept apart) a Wild Card opens on: approved, ready clips with their shots, each with
+ * links that work for an hour. Never a song's own pictures: only the Wild Card draws them, and only for its first moments.
+ */
+export async function listMemes() {
+  const rows = await db()`select id, kind, shots, small from library_items
+    where arrived and ready and status = 'approved' and kind <> 'photo' and shots is not null and 'funny-memes' = any(boards)
+    order by created_at desc limit ${MEMES_MAX}`;
+  return Promise.all(rows.map(async (row) => ({
+    id: row.id,
+    kind: row.kind,
+    attitudes: [],
+    tags: [],
+    genre: '',
+    subGenre: '',
+    boards: ['funny-memes'],
+    shots: row.shots,
+    url: await signedDownload(posterKey(row.id), null, LIBRARY_LINK_SECONDS),
+    motionUrl: await signedDownload(motionKey(row.id), null, LIBRARY_LINK_SECONDS),
+    ...(row.small ? { smallUrl: await signedDownload(smallKey(row.id), null, LIBRARY_LINK_SECONDS) } : {}),
+  })));
+}
+
 export async function listApproved() {
   await prepareWaiting();
   // An item on a board kept apart (Memes & Funny) is never used on a song's creatives, even when it is on another board too.

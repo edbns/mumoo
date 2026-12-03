@@ -49,7 +49,7 @@ type PhotoEffect = { id: string; title: string; collection: string; mood: string
 const PHOTO_EFFECTS = effectsData as PhotoEffect[];
 
 /** Every row of the shelf. */
-export type ShelfRow = 'photography' | LookFamily | TreatmentId | 'riso' | 'window' | 'silhouette' | 'pulise' | 'dust';
+export type ShelfRow = 'photography' | LookFamily | TreatmentId | 'riso' | 'window' | 'silhouette' | 'pulise' | 'dust' | 'wildcard';
 
 /**
  * The shelf is rows of four. A row is a kind of creative, and it owns its controls so that changing one row
@@ -78,6 +78,9 @@ export const SHELF_ROWS: readonly ShelfRowDef[] = [
   { id: 'pulise', title: 'Pulse', lyrics: 'always' },
   // Dust is no longer dealt; its cards still render.
 ];
+/** The Wild Card is never one of the shelf's templates: it turns up now and then in a page's place (`wildCardPlace`). */
+export const WILD_CARD_ROW: ShelfRowDef = { id: 'wildcard', title: 'Wild Card', lyrics: 'switch', picture: 'any' };
+export const rowTitle = (row: ShelfRow) => [...SHELF_ROWS, WILD_CARD_ROW].find(def => def.id === row)?.title ?? '';
 /** The templates a song of each mood board never gets (the owner's list of 1 Dec 2026); a song no board fits gets them all. */
 export const BOARD_LEAVES_OUT: Readonly<Record<string, readonly ShelfRow[]>> = {
   'rave-warehouse': ['silhouette', 'window', 'pulise', 'screenshot'],
@@ -133,6 +136,8 @@ export type CreativesPackSlot = {
   reelIds?: string[];
   /** The clips held under the sung lines that name what they show (`lyric-match.ts`), each one of `reelIds`. Played only with lyrics on. */
   reelPins?: LyricPin[];
+  /** A Wild Card: the meme clip (first of `reelIds`) its edit opens on, and that its preset brings no colour (`plainLook`). */
+  wild?: true;
   /** Our photography: the baked effect on our approved photo (`punch-plates/effects/{id}.jpg`), until the person uses their own picture. */
   effectId?: string;
   /** Our photography: a live look drawn on the picture (ours from the library, or the person's own), never on a baked effect. */
@@ -755,6 +760,8 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
     silhouette: () => (GOSPEL_GENRE.test(genres) ? [] : windowSlots(lane, intent, seed, ownPicture ? [] : pickLibrary(from(), wanted, song, generation, ROW_SIZE), ownPicture ? [] : plates, dealSilhouette(seed, TYPE_ALLOW[lane], isSkullStyle(profile.creator.style?.name ?? '')))),
     pulise: () => puliseSlots(lane, intent, seed, turn),
     dust: () => dustSlots(lane, intent, seed, turn, cover?.hue),
+    // Dealt on its own (`wildCard`), never as a row.
+    wildcard: () => [],
   }[row]();
   // The template's own reel, once there are two or more pictures to edit. The shelf shows one card per template (the lead, after
   // learning has put its favourite first); the others are edited from the same pictures, each opening on another.
@@ -797,6 +804,61 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   });
   const grade = moodGrade(meaning);
   return grade && !UNGRADED.includes(row) ? coloured.map(slot => ({ ...slot, grade })) : coloured;
+}
+
+/** The mood boards whose songs get a Wild Card now and then. */
+export const WILD_BOARDS: readonly string[] = ['rave-warehouse', 'block-party'];
+/** About one page of the shelf in this many has a Wild Card. */
+const WILD_EVERY = 3;
+
+/** Where on page `page` (of `size` cards) the Wild Card takes a template's place for this song and visit; null on a page without one, or a song of another board. */
+export function wildCardPlace(profile: CreativeProfileV1, page: number, size: number, deal: Deal = {}): number | null {
+  const board = shelfBoard(profile);
+  if (!board || !WILD_BOARDS.includes(board)) return null;
+  const seed = `${profile.clip.sourceSha256}:${deal.seed ?? ''}:wild:${page}`;
+  return hashPick(seed, 'on', WILD_EVERY) === 0 ? hashPick(seed, 'place', size) : null;
+}
+
+/**
+ * The meme a Wild Card opens on: the `turn`th of Memes & Funny's clips in this visit's own order that the person was not shown before
+ * (`seen`), so each Wild Card brings another; once they have seen them all, the one seen longest ago.
+ */
+export function pickMeme(memes: readonly LibraryPicture[], seed: string, turn: number, seen: ReadonlyMap<string, number> = new Map()): LibraryPicture | null {
+  const clips = memes.filter(item => isClip(item) && item.shots?.length);
+  if (!clips.length) return null;
+  const order = [...clips].sort((a, b) => hashPick(seed, a.id, 1_000_003) - hashPick(seed, b.id, 1_000_003) || a.id.localeCompare(b.id));
+  const unseen = order.filter(item => !seen.has(item.id));
+  const queue = [...unseen, ...order.filter(item => seen.has(item.id)).sort((a, b) => (seen.get(a.id) ?? 0) - (seen.get(b.id) ?? 0))];
+  return queue[turn % queue.length];
+}
+
+/**
+ * A Wild Card: the last moments of `meme` (`OPENER_MS`, `planReel`), then a Directed edit of the song's footage dealt afresh for this
+ * page (its own pictures, preset take and technique), cut and moved like any other but with no colour of its own: no preset look,
+ * live look or lyric grade. Null when the footage gives no edit to follow it.
+ */
+export function wildCard(profile: CreativeProfileV1, page: number, pool: readonly LibraryPicture[], meme: LibraryPicture, learning: ShelfLearning = {}, deal: Deal = {}): CreativesPackSlot | null {
+  const fresh = { ...deal, seed: `${deal.seed ?? ''}:wild:${page}` };
+  const base = recommendRow('photography', profile, page, [], pool, false, learning, fresh)
+    .find(slot => slot.reelIds && slot.reelIds.length >= 2 && slot.preset && !slot.effectId && !slot.look);
+  if (!base?.reelIds) return null;
+  const reelIds = [meme.id, ...base.reelIds.filter(id => id !== meme.id)].slice(0, REEL_MOST);
+  const card: CreativesPackSlot = {
+    ...base,
+    id: `wild-${meme.id.slice(0, 8)}-${base.id}`,
+    row: 'wildcard',
+    label: WILD_CARD_ROW.title,
+    reason: `${base.reason} · wild ${meme.id}`,
+    reelIds,
+    wild: true,
+  };
+  delete card.grade;
+  delete card.look;
+  delete card.colourFit;
+  const pins = base.reelPins?.filter(pin => reelIds.includes(pin.id)) ?? [];
+  if (pins.length) card.reelPins = pins;
+  else delete card.reelPins;
+  return card;
 }
 
 /** What people did with each kind of card of `row`, for songs in `lane` first. */

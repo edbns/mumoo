@@ -330,11 +330,43 @@ export function pinnedCuts(times: readonly number[], assets: readonly ReelAsset[
   return taken;
 }
 
+/** A Wild Card opens on the last this long of its clip (a meme), up to the cut of the edit nearest it, between these. */
+export const OPENER_MS = 2000;
+const OPENER_FROM_MS = 1500;
+const OPENER_TO_MS = 2600;
+
 /**
  * `rhythm`: an edit preset's way of cutting (`edit-presets.ts`), instead of the Director's own. `pins`: clips held for the lines that name
- * what they show (`pinnedCuts`); each plays only there, and the rest of the reel turns without them.
+ * what they show (`pinnedCuts`); each plays only there, and the rest of the reel turns without them. `opener`: a clip that opens the
+ * reel on its last moments (`withOpener`) and is never shown again in it; the edit goes on from the cut after it, with no loop back.
  */
-export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm?: PresetRhythm, pins: readonly ReelPin[] = []): Segment[] {
+export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm?: PresetRhythm, pins: readonly ReelPin[] = [],
+  opener?: number): Segment[] {
+  const lead = opener === undefined ? undefined : assets[opener];
+  if (opener !== undefined && lead?.kind === 'clip' && pieces(lead.shots).length) {
+    const rest = assets.map((asset, index): ReelAsset => (index === opener ? { kind: 'clip', shots: [] } : asset));
+    return withOpener(cutReel(rest, music, seed, durationMs, rhythm, pins.filter(pin => pin.asset !== opener)), opener, lead.shots, durationMs);
+  }
+  const segments = cutReel(assets, music, seed, durationMs, rhythm, pins);
+  loopBack(segments);
+  return segments;
+}
+
+/** The edit's cuts with `asset` playing the last moments of its clip from the start up to the cut nearest `OPENER_MS`; what played before that cut goes. */
+function withOpener(planned: readonly Segment[], asset: number, shots: readonly Shot[], durationMs: number): Segment[] {
+  const near = planned.map(segment => segment.atMs).filter(at => at >= OPENER_FROM_MS && at <= OPENER_TO_MS)
+    .sort((a, b) => Math.abs(a - OPENER_MS) - Math.abs(b - OPENER_MS))[0];
+  const cut = Math.min(durationMs, near ?? OPENER_MS);
+  const clipStart = Math.min(...shots.map(shot => shot[0]));
+  const clipEnd = Math.max(...shots.map(shot => shot[1]));
+  const from = Math.max(clipStart, clipEnd - cut);
+  const after = planned.filter(segment => segment.endMs > cut).map(segment => segment.atMs >= cut ? segment
+    : { ...segment, atMs: cut, fromMs: segment.pieceEndMs > segment.startMs ? segment.fromMs + cut - segment.atMs : segment.fromMs });
+  return [{ atMs: 0, endMs: cut, asset, startMs: from, pieceEndMs: clipEnd, fromMs: from, zoom: [1, 1] }, ...after];
+}
+
+/** The reel's cuts and what each plays, as `planReel` says, before any loop back. */
+function cutReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm?: PresetRhythm, pins: readonly ReelPin[] = []): Segment[] {
   const playable = assets.map((asset, index) => ({ asset, index })).filter(({ asset }) => asset.kind === 'photo' || pieces(asset.shots).length > 0);
   if (!playable.length) return [];
   const next = random(seed);
@@ -396,7 +428,6 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
       segments.push({ atMs, endMs, asset, startMs: 0, pieceEndMs: 0, fromMs: 0, zoom: k % 2 === 0 ? [1, 1.12] : [1.12, 1] });
     }
   });
-  loopBack(segments);
   return segments;
 }
 

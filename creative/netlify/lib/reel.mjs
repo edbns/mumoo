@@ -16,6 +16,7 @@ export function reelIds(opts) {
   const ids = reel.map((entry) => entry?.id);
   if (!ids.every((id) => typeof id === 'string' && UUID.test(id)) || new Set(ids).size !== ids.length) return { refused: 'Invalid picture.' };
   if (opts.reelPins !== undefined && !pinsFit(opts.reelPins, reel.length)) return { refused: 'Invalid video settings.' };
+  if (opts.reelOpener !== undefined && !(Number.isInteger(opts.reelOpener) && opts.reelOpener >= 0 && opts.reelOpener < reel.length)) return { refused: 'Invalid video settings.' };
   return { ids };
 }
 
