@@ -238,3 +238,15 @@ test('the smart link, once live: short words, the live song in the phone, and a 
   assert.match(mine, /This link will stop working immediately and its click stats will be permanently deleted\./);
   assert.match(mine, /No smart links yet\. Create one link for your release across Spotify, Apple Music, YouTube, and more\./);
 });
+
+test('no page\'s sticky bar is drawn over the cart screen (z-[18]) when it opens over the page', () => {
+  const read = file => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+  const cart = read('cart-panel.tsx');
+  assert.match(cart, /fixed inset-0 z-\[18\]/);
+  for (const file of ['history-page.tsx', 'main.tsx', 'creatives-pack-studio.tsx', 'links-page.tsx', 'my-links-page.tsx', 'settings-page.tsx', 'profile-page.tsx']) {
+    for (const [bar] of read(file).matchAll(/className="[^"]*\bsticky\b[^"]*"/g)) {
+      const layer = Number(bar.match(/\bz-\[?(\d+)\]?/)?.[1] ?? 0);
+      assert.ok(layer < 18, `${file}: ${bar}`);
+    }
+  }
+});

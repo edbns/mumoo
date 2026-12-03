@@ -3,7 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons';
 import { Button } from './components/ui/button';
 
 /** Lines of a list on one page of Transactions, so nobody scrolls through a year of videos. */
-export const PAGE_SIZE = 7;
+export const PAGE_SIZE = 6;
 
 /** The `page` of `list` on screen (newest first, as the list comes), and how many pages there are. */
 export function usePages<T>(list: readonly T[] | null | undefined, size = PAGE_SIZE) {
