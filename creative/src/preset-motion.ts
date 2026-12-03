@@ -58,6 +58,15 @@ export type PresetFrame = {
   tear: number;
   /** A bass hit's lens pulse (0..1): the colours split outward from the middle and the picture blurs towards it. */
   pulse: number;
+  /**
+   * A pixel stretch (0..1): past a line down the frame at `stretchAt` (a share of the width), every pixel on `stretchSide` (1 right,
+   * -1 left) repeats the line's colour to the edge.
+   */
+  stretch: number;
+  stretchAt: number;
+  stretchSide: number;
+  /** Light trails: the brightest parts smeared sideways this far (a share of the width) in a fire of white, gold and red. */
+  trails: number;
   /** The camcorder's REC display or a security camera's, or null. `dot` is the blinking red light. */
   rec: { label: string; dot: boolean; time: string; date: string } | null;
 };
@@ -299,7 +308,8 @@ export function presetFrame(preset: PresetId, take: string, moment: PresetMoment
   const t = ms / 1000;
   const frame: PresetFrame = {
     look: lookOf(preset, take), zoom: 1, shiftX: 0, shiftY: 0, rotate: 0, whipBlur: 0, zoomBlur: 0,
-    flash: 0, flashTint: [1, 1, 1], leak: 0, leakX: 0.5, tear: 0, pulse: 0, rec: null,
+    flash: 0, flashTint: [1, 1, 1], leak: 0, leakX: 0.5, tear: 0, pulse: 0,
+    stretch: 0, stretchAt: 0.5, stretchSide: 1, trails: 0, rec: null,
   };
   const { along, index } = piece(cutsMs, ms, durationMs);
   const hit = (list: readonly number[] | undefined, within: number) => {

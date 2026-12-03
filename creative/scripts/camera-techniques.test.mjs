@@ -93,7 +93,15 @@ test('each technique moves the picture on its moment, and leaves the rest of the
   assert.ok(frame(BARS[2] + 450, 'film').leak > 0.5, 'a leak every other bar');
   const tape = frame(BARS[1] + 10, 'tape');
   assert.ok(tape.look.scan > 0 && tape.look.chroma > 0 && tape.tear === 1, 'tape');
+  const stretch = frame(3000, 'stretch');
+  assert.ok(stretch.stretch === 1 && Math.abs(stretch.stretchAt - 0.5) > 0.05 && Math.abs(stretch.stretchSide) === 1, 'a pixel stretch off the middle');
+  const lines = new Set(CUTS.map(cut => frame(cut + 30, 'stretch').stretchAt.toFixed(3)));
+  assert.ok(lines.size > 1, 'each piece of the edit draws its line in a place of its own');
+  assert.ok(frame(kick, 'trails').trails > frame(kick + 400, 'trails').trails + 0.05, 'the trails fly out on the kick');
+  assert.ok(frame(kick + 400, 'trails').trails > 0, 'and always burn a little');
   const plain = frame(3000, null);
+  assert.equal(plain.stretch, 0);
+  assert.equal(plain.trails, 0);
   assert.deepEqual(frame(3000, 'velocity'), plain, 'the speed ramp is in the cut, not the frame');
   assert.equal(frame(3000, 'glow').look.contrast, plain.look.contrast, 'the preset keeps its colour');
 });

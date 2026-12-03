@@ -1,13 +1,14 @@
 /**
  * Camera techniques: one more move laid over an edit preset (`preset-motion.ts`), never in place of it: a punch in on the kick, a whip
- * between pictures, flash frames, a halation glow, tape. The song's mood board says which a card may take (`BOARD_TECHNIQUES`, the
+ * between pictures, flash frames, a halation glow, tape, a pixel stretch, light trails (the last two from the owner's reference edits
+ * of 3 Dec 2026). The song's mood board says which a card may take (`BOARD_TECHNIQUES`, the
  * owner's pick of 1 Dec 2026 from what editors use for each sound) and how hard (a calm board takes them gently). A card takes one or
  * none; one its preset already does is never added again. A pure function of the moment, so the shelf and every cloud chunk agree.
  */
 import { presetRhythm, TRANSITION, type PresetId } from './edit-presets';
 import { chance, ease, FLASH_MS, last, lookOf, PULSE_GAP_MS, spaced, whipBetween, type PresetFrame, type PresetMoment } from './preset-motion';
 
-export const TECHNIQUE_IDS = ['velocity', 'punch', 'pulse', 'whip', 'zoomout', 'flash', 'shake', 'glow', 'film', 'tape'] as const;
+export const TECHNIQUE_IDS = ['velocity', 'punch', 'pulse', 'whip', 'zoomout', 'flash', 'shake', 'glow', 'film', 'tape', 'stretch', 'trails'] as const;
 export type TechniqueId = (typeof TECHNIQUE_IDS)[number];
 export const isTechniqueId = (value: unknown): value is TechniqueId => TECHNIQUE_IDS.includes(value as TechniqueId);
 
@@ -20,15 +21,15 @@ export const isCardTechnique = (value: unknown): value is CardTechnique => {
 
 /** Each mood board's techniques (board ids of `boards.ts`). A board not here takes none. */
 export const BOARD_TECHNIQUES: Readonly<Record<string, { techniques: readonly TechniqueId[]; strength: number }>> = {
-  'rave-warehouse': { techniques: ['flash', 'punch', 'shake', 'tape', 'pulse', 'velocity'], strength: 1 },
+  'rave-warehouse': { techniques: ['flash', 'punch', 'shake', 'tape', 'pulse', 'velocity', 'trails'], strength: 1 },
   'sunset-coast': { techniques: ['glow', 'film', 'zoomout', 'velocity', 'punch'], strength: 0.6 },
-  'street-concrete': { techniques: ['velocity', 'punch', 'whip', 'shake', 'flash', 'pulse'], strength: 1 },
+  'street-concrete': { techniques: ['velocity', 'punch', 'whip', 'shake', 'flash', 'pulse', 'trails'], strength: 1 },
   'block-party': { techniques: ['punch', 'whip', 'velocity', 'flash', 'shake'], strength: 1 },
-  'luxury-flex': { techniques: ['velocity', 'whip', 'glow', 'zoomout'], strength: 0.8 },
-  'night-neon': { techniques: ['tape', 'film', 'glow'], strength: 0.7 },
-  'intimate-velvet': { techniques: ['glow', 'film', 'zoomout'], strength: 0.6 },
+  'luxury-flex': { techniques: ['velocity', 'whip', 'glow', 'zoomout', 'trails', 'stretch'], strength: 0.8 },
+  'night-neon': { techniques: ['tape', 'film', 'glow', 'trails', 'stretch'], strength: 0.7 },
+  'intimate-velvet': { techniques: ['glow', 'film', 'zoomout', 'stretch'], strength: 0.6 },
   'live-raw': { techniques: ['shake', 'flash', 'film', 'punch'], strength: 0.9 },
-  'pop-studio': { techniques: ['punch', 'whip', 'flash', 'velocity', 'zoomout', 'glow'], strength: 0.9 },
+  'pop-studio': { techniques: ['punch', 'whip', 'flash', 'velocity', 'zoomout', 'glow', 'stretch'], strength: 0.9 },
   'horizon-soul': { techniques: ['glow', 'film', 'zoomout'], strength: 0.5 },
 };
 
@@ -46,6 +47,8 @@ export function presetHas(preset: PresetId, take: string, id: TechniqueId): bool
     case 'glow': return look.halation >= 0.4;
     case 'film': return look.grain >= 0.08;
     case 'tape': return look.chroma > 0 || look.scan > 0;
+    case 'trails': return preset === 'afterhours';
+    case 'stretch': return false;
   }
 }
 
@@ -68,6 +71,7 @@ const WHIP_MS = 160;
 const ZOOM_MS = 260;
 const SHAKE_MS = 280;
 const LEAK_MS = 900;
+const TRAILS_MS = 200;
 
 /** The preset's frame with the card's technique laid over it. The speed ramp is in the cut (`pack-renderer.ts`), not the frame. */
 export function withTechnique(frame: PresetFrame, technique: CardTechnique | undefined, moment: PresetMoment): PresetFrame {
@@ -132,6 +136,22 @@ export function withTechnique(frame: PresetFrame, technique: CardTechnique | und
         out.leak = Math.max(out.leak, Math.sin(Math.PI * (leak.since / LEAK_MS)) ** 1.5 * s);
         out.leakX = 0.15 + 0.7 * (leak.since / LEAK_MS);
       }
+      break;
+    }
+    case 'stretch': {
+      // Each piece of the edit draws its line in a place of its own, on one side of the subject or the other, swaying a little.
+      const piece = (last(cutsMs, ms)?.index ?? -1) + 1;
+      const side = chance(seed, 40 + piece * 2) < 0.5 ? 1 : -1;
+      const away = 0.06 + 0.1 * chance(seed, 41 + piece * 2) + 0.12 * (1 - s);
+      out.stretch = 1;
+      out.stretchSide = side;
+      out.stretchAt = 0.5 + side * (away + 0.012 * Math.sin(ms / 1600 + seed));
+      break;
+    }
+    case 'trails': {
+      // The trails always burn a little, and fly out on each kick, the further the harder the music.
+      const kick = hit(music?.kicksMs, TRAILS_MS * 3);
+      out.trails = s * (0.05 + (kick ? 0.17 * Math.exp(-kick.since / TRAILS_MS) * (0.5 + 0.5 * energy) : 0));
       break;
     }
     case 'tape':

@@ -75,6 +75,10 @@ uniform float uEdgeBlur;
 uniform float uFlR;
 uniform float uFlG;
 uniform float uFlB;
+uniform float uStretch;
+uniform float uStretchAt;
+uniform float uStretchSide;
+uniform float uTrails;
 
 vec2 frameMax() { return uOutputFrame.zw * uInputSize.zw; }
 vec2 mirrored(vec2 n) { return 1.0 - abs(1.0 - mod(n, 2.0)); }
@@ -103,7 +107,10 @@ void main(void) {
   float band = (1.0 - smoothstep(0.0, 0.035, abs(n.y - fract(uTime * 0.09 + uSeed * 0.37)))) * uTracking;
   float tear = uTear * (1.0 - smoothstep(0.0, 0.07, abs(n.y - fract(uSeed * 0.71 + frame * 0.137))));
   float dx = (hash(vec2(floor(n.y * 270.0), frame)) - 0.5) * 0.03 * (band + tear) + sin(n.y * 90.0 + uTime * 5.0) * 0.0005 * uTracking;
-  vec2 s = camera(n) + vec2(dx, 0.0);
+  // A pixel stretch: past its line, every pixel of a row is the one on the line.
+  vec2 m = n;
+  if (uStretch > 0.0 && (n.x - uStretchAt) * uStretchSide > 0.0) m.x = uStretchAt;
+  vec2 s = camera(m) + vec2(dx, 0.0);
 
   vec3 c;
   float zoomBlur = uZoomBlur + uPulse * 0.018;
@@ -156,6 +163,21 @@ void main(void) {
     }
     glow /= 8.0;
   }
+  float heat = 0.0;
+  if (uTrails > 0.0) {
+    // Light trails: the brightest parts dragged out both ways, each row its own length, jumping twelve times a second.
+    float step12 = floor(uTime * 12.0);
+    float row = floor(n.y * 360.0);
+    float reach = uTrails * (0.55 + 0.45 * hash(vec2(row, step12)));
+    vec2 wave = vec2(0.0, (hash(vec2(row * 0.37, step12 + 5.0)) - 0.5) * 0.003);
+    heat = smoothstep(0.72, 0.98, dot(pick(s), vec3(0.299, 0.587, 0.114))) * 0.6;
+    for (int i = 1; i <= 12; i++) {
+      float k = float(i) / 12.0;
+      vec2 o = vec2(k * reach, 0.0) + wave * k;
+      float bright = max(dot(pick(s + o), vec3(0.299, 0.587, 0.114)), dot(pick(s - o), vec3(0.299, 0.587, 0.114)));
+      heat = max(heat, smoothstep(0.72, 0.98, bright) * pow(1.0 - k, 0.8));
+    }
+  }
 
   c *= uExposure;
   float l = dot(c, vec3(0.299, 0.587, 0.114));
@@ -166,6 +188,13 @@ void main(void) {
   c = uLift + c * (1.0 - uLift);
   c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), uMono);
   c += glow * vec3(uHaR, uHaG, uHaB) * uHalation * 2.5;
+  if (uTrails > 0.0) {
+    // The picture a little darker under the fire, which runs red at its tips, gold, then white at its core.
+    // A picture already bright there takes little of it, so daylight is not burnt orange all over.
+    vec3 fire = vec3(smoothstep(0.0, 0.4, heat), smoothstep(0.2, 0.75, heat) * 0.85, smoothstep(0.6, 1.0, heat) * 0.9);
+    float under = dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114));
+    c = c * 0.8 + fire * 1.25 * (1.0 - 0.75 * under);
+  }
 
   if (uLeak > 0.0) {
     vec2 q = (n - vec2(uLeakX, 0.38)) * vec2(1.0, 0.55);
@@ -202,6 +231,7 @@ const NAMES = [
   'uExposure', 'uContrast', 'uSaturation', 'uLift', 'uCrush', 'uShR', 'uShG', 'uShB', 'uHiR', 'uHiG', 'uHiB', 'uMono',
   'uHalation', 'uHaR', 'uHaG', 'uHaB', 'uGrain', 'uGrainSize', 'uChroma', 'uTracking', 'uScan', 'uSoften', 'uSharpen',
   'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
+  'uStretch', 'uStretchAt', 'uStretchSide', 'uTrails',
 ] as const;
 
 /** The REC display's face: a pixel face of the catalogue, loaded with the card's own (pack-renderer.ts). */
@@ -271,6 +301,7 @@ export function createPresetPass(resolution = 1): PresetPass {
         uSoften: look.soften, uSharpen: look.sharpen, uVignette: look.vignette,
         uFlash: frame.flash, uLeak: frame.leak, uLeakX: frame.leakX, uTear: frame.tear, uPulse: frame.pulse, uGate: look.gate,
         uEdgeBlur: look.edgeBlur, uFlR: frame.flashTint[0], uFlG: frame.flashTint[1], uFlB: frame.flashTint[2],
+        uStretch: frame.stretch, uStretchAt: frame.stretchAt, uStretchSide: frame.stretchSide, uTrails: frame.trails,
       });
       sprite.texture = picture;
       sprite.width = target.width;
