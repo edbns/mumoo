@@ -171,6 +171,9 @@ BOARD_SCENES = {
                     "or a machine, an odd or absurd moment, a funny face or reaction, a prank, an animal doing something silly",
                     ["a person doing a stunt on a scooter", "a funny fail or crash", "people struggling to carry something",
                      "a person making a funny face", "an animal doing something silly"]),
+    # Filed by the admin alone until what they are for is decided: nothing to look for, so the reader never suggests them.
+    "wild-card": ("", []),
+    "reserve": ("", []),
 }
 # SigLIP's own odds are small and spread: a clear look scores about 0.2 to 0.7, a faint one 0.01. Strength is read on a log scale between these.
 FAINT = 0.003
@@ -363,7 +366,7 @@ def seen_from(odds: dict[str, float]) -> list[str]:
 
 def boards_from(odds: dict[str, float]) -> dict[str, float]:
     """How much the picture looks like each board, from the best odds of its phrases; boards it does not look like are left out."""
-    found = {board: strength(max(odds[phrase] for phrase in phrases)) for board, (_, phrases) in BOARD_SCENES.items()}
+    found = {board: strength(max(odds[phrase] for phrase in phrases)) for board, (_, phrases) in BOARD_SCENES.items() if phrases}
     return {board: value for board, value in found.items() if value > 0}
 
 

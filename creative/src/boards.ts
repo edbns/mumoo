@@ -117,6 +117,9 @@ export const BOARDS: readonly Board[] = [
     hunt: 'Tricks, stunts and fails (scooters, skateboards, bikes, crashes), people struggling with a job, funny faces and reactions, pranks, silly animals',
     apart: true,
   },
+  // Kept apart too, for the admin to fill before what they are for is decided: nothing to look for yet, and the reader suggests neither.
+  { id: 'wild-card', name: 'Wild Card', styles: [], subGenres: [], genres: [], primary: [], hunt: '', apart: true },
+  { id: 'reserve', name: 'Reserve', styles: [], subGenres: [], genres: [], primary: [], hunt: '', apart: true },
 ];
 
 export const BOARD_IDS = BOARDS.map(board => board.id);

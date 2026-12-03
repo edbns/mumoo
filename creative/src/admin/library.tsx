@@ -145,7 +145,7 @@ function Uploader({ onAdded }: { onAdded: (item: LibraryItem) => void }) {
             <option value="">Let our models suggest one</option>
             {BOARDS.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
-          {board && <span className="font-normal">Look for: {BOARDS.find(entry => entry.id === board)?.hunt}</span>}
+          {board && BOARDS.find(entry => entry.id === board)?.hunt && <span className="font-normal">Look for: {BOARDS.find(entry => entry.id === board)?.hunt}</span>}
         </label>
       </div>
       <div onDragOver={event => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}
