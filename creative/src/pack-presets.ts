@@ -64,7 +64,8 @@ const easeBack = (v: number) => {
 };
 
 function word(text: string, style: TextStyleOptions): Text {
-  const piece = new Text({ text, style: { ...style, wordWrap: false } });
+  // Full size even in the smaller preview: below it the drop shadow's own black copy of the letters shows above the word.
+  const piece = new Text({ text, style: { ...style, wordWrap: false }, resolution: 1 });
   piece.anchor.set(0.5);
   return piece;
 }

@@ -370,9 +370,9 @@ export function createPresetPass(resolution = 1): PresetPass {
   const rec = new Container();
   const dot = new Graphics();
   const style = { fontFamily: `${REC_FONT}, monospace`, fontWeight: '700' as const, fontSize: 46, fill: '#f4f4f0', dropShadow: { color: '#000000', alpha: 0.6, distance: 3, blur: 0, angle: Math.PI / 4 } };
-  const recLabel = new Text({ text: 'REC', style });
-  const time = new Text({ text: '', style: { ...style, fontSize: 40 } });
-  const date = new Text({ text: '', style: { ...style, fontSize: 40 } });
+  const recLabel = new Text({ text: 'REC', style, resolution: 1 });
+  const time = new Text({ text: '', style: { ...style, fontSize: 40 }, resolution: 1 });
+  const date = new Text({ text: '', style: { ...style, fontSize: 40 }, resolution: 1 });
   recLabel.position.set(REC_MARGIN + 46, REC_MARGIN);
   time.anchor.set(1, 1);
   date.anchor.set(1, 1);
