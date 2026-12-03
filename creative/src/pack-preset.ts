@@ -124,6 +124,20 @@ void main(void) {
     // The picture four times over, in a grid of two by two.
     m = fract(m * 2.0);
   }
+  // A picture in the picture: a window, left or right of the middle, of the middle of the frame closer up, in negative, framed in white.
+  float inset = 0.0;
+  float insetEdge = 0.0;
+  if (glitchIs(7.0)) {
+    vec2 lo = vec2(0.08 + 0.34 * step(0.5, uGlitchAt), 0.26 + 0.12 * fract(uGlitchAt * 7.0));
+    vec2 size = vec2(0.5, 0.28);
+    vec2 q = (n - lo) / size;
+    if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) {
+      inset = 1.0;
+      vec2 border = min(q, 1.0 - q) * size * vec2(1.0, uAspect);
+      insetEdge = 1.0 - step(0.006, min(border.x, border.y));
+      m = vec2(0.5, 0.42) + (q - 0.5) * size * 0.8;
+    }
+  }
   vec2 s = camera(m) + vec2(dx, 0.0);
 
   vec3 c;
@@ -158,9 +172,9 @@ void main(void) {
     c.r = mix(c.r, pick(s + o).r, 0.85);
     c.b = mix(c.b, pick(s - o).b, 0.85);
   }
-  if (glitchIs(3.0)) {
+  if (glitchIs(3.0) || glitchIs(6.0)) {
     // The colours thrown far apart sideways.
-    vec2 o = vec2(0.03 * uGlitchK, 0.0);
+    vec2 o = vec2((glitchIs(3.0) ? 0.03 : 0.012) * uGlitchK, 0.0);
     c.r = pick(s + o).r;
     c.b = pick(s - o).b;
   }
@@ -223,6 +237,14 @@ void main(void) {
     // The scanner: the picture negative above its line, and the line itself burning orange.
     if (n.y < uGlitchAt) c = mix(c, 1.0 - clamp(c, 0.0, 1.0), uGlitchK);
     c += vec3(1.0, 0.45, 0.1) * exp(-abs(n.y - uGlitchAt) * 260.0) * 1.4 * uGlitchK;
+  } else if (glitchIs(7.0) && inset > 0.0) {
+    c = mix(c, 1.0 - clamp(c, 0.0, 1.0), uGlitchK);
+    c = mix(c, vec3(1.0), insetEdge);
+  } else if (glitchIs(8.0)) {
+    // The frame in two: thermal above a line, the picture as it is below, the line itself cyan.
+    float at = 0.35 + 0.3 * uGlitchAt;
+    if (n.y < at) c = mix(c, thermal(dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114))), uGlitchK);
+    c += vec3(0.2, 0.9, 1.0) * exp(-abs(n.y - at) * 400.0) * 1.2 * uGlitchK;
   }
 
   if (uLeak > 0.0) {

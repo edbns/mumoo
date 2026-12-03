@@ -165,6 +165,8 @@ setReelPreview(true);
 const LEAD = 1;
 /** Templates on the page at a time (two rows of four), so the browser draws only these; each Refresh shows the next of them. */
 const SHELF_PAGE = 8;
+/** On staging a card's name says its camera technique too, so the owner can find the one she is trying out. */
+const SHOW_TECHNIQUE = ['mumoo-staging.netlify.app', 'localhost', '127.0.0.1'].includes(globalThis.location?.hostname ?? '');
 /** A poster not drawn by then is left for a second try after the rest: one stalled picture never holds the whole shelf. */
 const CARD_DRAW_MS = DRAW_HOLD_MS;
 
@@ -773,7 +775,7 @@ export function CreativesPackStudio({
               >{isStarting ? <span className="spinner" aria-hidden="true" /> : isPlaying ? <PauseIcon aria-hidden="true" className="size-5" /> : <PlayIcon aria-hidden="true" className="size-5" />}</button>
             </div>
             <div className="creatives-pack-caption">
-              <span className="creatives-pack-name">{item.preset ? `${def.title} · ${presetTitle(item.preset)}` : def.title}</span>
+              <span className="creatives-pack-name">{item.preset ? `${def.title} · ${presetTitle(item.preset)}${SHOW_TECHNIQUE && item.technique ? ` + ${item.technique.id}` : ''}` : def.title}</span>
             </div>
           </div>
         );

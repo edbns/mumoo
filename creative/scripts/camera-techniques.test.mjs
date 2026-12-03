@@ -134,17 +134,28 @@ test('a flash never strobes faster than three a second', () => {
   assert.ok(starts <= 10, `${starts} flashes in 3 s`);
 });
 
-test('a glitch never starts faster than three a second, however fast the bass', () => {
-  const music = { ...MUSIC, heavyMs: Array.from({ length: 60 }, (_, i) => i * 100), downbeatsMs: [] };
+test('a glitch never starts faster than three a second, however fast the drums', () => {
+  const fast = Array.from({ length: 60 }, (_, i) => i * 100);
+  const music = { ...MUSIC, kicksMs: fast, snaresMs: fast, downbeatsMs: [] };
   let starts = 0;
   let was = 0;
   for (let ms = 0; ms < 3000; ms += 10) {
     const at = { ...moment(ms), music };
     const now = tech.withTechnique(motion.presetFrame('kodak', 'portra-drift', at), { id: 'glitch', strength: 1 }, at).glitch;
-    if (now && !was) starts += 1;
+    if (now && now !== was && now !== tech.GLITCH.split) starts += 1;
     was = now;
   }
   assert.ok(starts <= 10, `${starts} glitches in 3 s`);
+});
+
+test('while the music is up every beat brings a glitch, never the one before', () => {
+  const beats = [...MUSIC.kicksMs, ...MUSIC.snaresMs].sort((a, b) => a - b).slice(1, 24);
+  const kinds = beats.map(at => frame(at + 20, 'glitch').glitch);
+  assert.ok(kinds.every(Boolean), `a glitch on every beat: ${kinds}`);
+  const scan = tech.GLITCH.scan;
+  kinds.forEach((kind, i) => { if (i && kind !== scan && kinds[i - 1] !== scan) assert.notEqual(kind, kinds[i - 1], `beat ${i}`); });
+  assert.ok(new Set(kinds).size >= 5, `several kinds: ${[...new Set(kinds)]}`);
+  for (const at of beats) assert.ok(frame(at + 400, 'glitch').glitch, 'held till the next beat');
 });
 
 const worker = fileURLToPath(new URL('../../audio-intelligence/modal_creatives_encode_staging.py', import.meta.url));

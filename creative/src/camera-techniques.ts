@@ -72,12 +72,15 @@ const ZOOM_MS = 260;
 const SHAKE_MS = 280;
 const LEAK_MS = 900;
 const TRAILS_MS = 200;
-const GLITCH_MS = 100;
-const TILE_MS = 260;
+/** A glitch that turns the whole frame over (negative, thermal) holds three frames; a tear a little longer; the rest the whole beat. */
+const GLITCH_FLASH_MS = 100;
+const GLITCH_TEAR_MS = 160;
+const GLITCH_HOLD_MS = 600;
 const SCAN_MS = 500;
 /** The glitches pack-preset.ts draws, by number. */
-export const GLITCH = { negative: 1, thermal: 2, split: 3, scan: 4, tear: 5, tile: 6 } as const;
-const GLITCH_KINDS = [GLITCH.negative, GLITCH.thermal, GLITCH.split, GLITCH.tear, GLITCH.tile];
+export const GLITCH = { negative: 1, thermal: 2, split: 3, scan: 4, tear: 5, grid: 6, inset: 7, halves: 8 } as const;
+/** What each beat may be: the held ones (the grid, a picture in the picture, halves in two colours) as often as the flashes. */
+const GLITCH_BEATS = [GLITCH.grid, GLITCH.inset, GLITCH.halves, GLITCH.tear, GLITCH.negative, GLITCH.thermal, GLITCH.split, GLITCH.grid, GLITCH.inset, GLITCH.halves];
 
 /** The preset's frame with the card's technique laid over it. The speed ramp is in the cut (`pack-renderer.ts`), not the frame. */
 export function withTechnique(frame: PresetFrame, technique: CardTechnique | undefined, moment: PresetMoment): PresetFrame {
@@ -145,24 +148,30 @@ export function withTechnique(frame: PresetFrame, technique: CardTechnique | und
       break;
     }
     case 'glitch': {
-      // Colours always a little apart; on most heavy hits while the music is up, one glitch for a few frames (at most three a second);
-      // every other bar a scanner line sweeps down, the picture turned negative above it.
-      out.look.chroma = Math.max(out.look.chroma, 1.5 * s);
-      if (energy < 0.35) break;
+      // Colours always apart. While the music is up every beat (the kicks and snares, at most three a second) brings a glitch of its
+      // own, never the one before: a grid, a picture in the picture, the frame in two colours, a tear, a negative or thermal flash.
+      // After a flash or a tear the colours stay thrown apart till the next beat. Every other bar a scanner line sweeps down.
+      out.look.chroma = Math.max(out.look.chroma, 2 * s);
+      if (energy < 0.3) break;
+      const beats = spaced([...(music?.kicksMs ?? []), ...(music?.snaresMs ?? [])].sort((a, b) => a - b), PULSE_GAP_MS);
+      const beat = hit(beats, GLITCH_HOLD_MS);
+      const kindAt = (index: number): number => {
+        const kind = GLITCH_BEATS[Math.floor(chance(seed, 60 + index) * GLITCH_BEATS.length)];
+        return index > 0 && kind === kindAt(index - 1) ? GLITCH_BEATS[(GLITCH_BEATS.indexOf(kind) + 1) % GLITCH_BEATS.length] : kind;
+      };
+      if (beat) {
+        let kind: number = kindAt(beat.index);
+        const short = kind === GLITCH.negative || kind === GLITCH.thermal ? GLITCH_FLASH_MS : kind === GLITCH.tear ? GLITCH_TEAR_MS : 0;
+        if (short && beat.since >= short) kind = GLITCH.split;
+        out.glitch = kind;
+        out.glitchK = kind === GLITCH.split && short ? s * Math.max(0.35, 1 - (beat.since - short) / 300) : s;
+        out.glitchAt = kind === GLITCH.tear ? chance(seed, 200 + beat.index * 7 + Math.floor(beat.since / FLASH_MS)) : chance(seed, 300 + beat.index);
+      }
       const bar = hit((music?.downbeatsMs ?? []).filter((_, index) => index % 2 === 1), SCAN_MS);
-      if (bar) {
+      if (bar && (!out.glitch || out.glitch === GLITCH.split)) {
         out.glitch = GLITCH.scan;
         out.glitchK = s;
         out.glitchAt = bar.since / SCAN_MS;
-      }
-      const jolt = hit(spaced(music?.heavyMs?.length ? music.heavyMs : music?.kicksMs, PULSE_GAP_MS), TILE_MS);
-      if (jolt && chance(seed, 60 + jolt.index * 2) < 0.75) {
-        const kind = GLITCH_KINDS[Math.floor(chance(seed, 61 + jolt.index * 2) * GLITCH_KINDS.length)];
-        if (jolt.since < (kind === GLITCH.tile ? TILE_MS : GLITCH_MS)) {
-          out.glitch = kind;
-          out.glitchK = s;
-          out.glitchAt = chance(seed, 62 + jolt.index * 3 + Math.floor(jolt.since / FLASH_MS));
-        }
       }
       break;
     }
