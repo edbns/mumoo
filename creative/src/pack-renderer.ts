@@ -40,7 +40,7 @@ import { DRAWN_SCREENS, SILHOUETTE_IDS, SILHOUETTE_SCREENS, isDrawnFigure, silho
 import { isTreatmentId, isTreatmentVariant, type TreatmentId } from './treatment-deal';
 import { bentoTiles } from './pack-treatment';
 import { DISSOLVE_MS, TRANSITION, isPresetId, isPresetTake, presetRhythm, type PresetId } from './edit-presets';
-import { fitTreatment, plainFrame, presetFrame, presetStepMs } from './preset-motion';
+import { fitTreatment, presetFrame, presetStepMs } from './preset-motion';
 import { isCardTechnique, withTechnique, type CardTechnique } from './camera-techniques';
 import { PICTURE_BODY_MS, bodyWithin, fetchFresh } from './fetch-fresh';
 import { REC_FONT, createPresetPass, type PresetPass } from './pack-preset';
@@ -85,7 +85,7 @@ export type PackRendererOpts = {
   reelPins?: readonly ReelPin[];
   /** A Wild Card: the clip of `reel` the edit opens on, its last moments (`planReel`), and is never shown again in it. */
   reelOpener?: number;
-  /** A Wild Card: the edit preset's cuts, camera and technique, with none of its colour or texture (`plainFrame`). */
+  /** A Wild Card: the edit preset's cuts alone (`cutOnly`), as if the footage were only cut together: no camera, technique, colour or texture. */
   plainLook?: boolean;
   cutSeed?: number;
   typeStyle?: TypeStyleId;
@@ -470,8 +470,7 @@ export async function createPackRenderer(
           const cutsMs = reel ? reel.cutsMs() : motion && !current.look ? cuts.slice(1).map(cut => cut.atMs) : [];
           const seed = current.cutSeed ?? 0;
           const at = { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed };
-          const framed = presetFrame(presetLook, presetTake, at);
-          const moment = withTechnique(current.plainLook ? plainFrame(framed) : framed, current.technique, at);
+          const moment = withTechnique(presetFrame(presetLook, presetTake, at), current.technique, at);
           const fitted = style === 'treatment' ? fitTreatment(moment, current.treatment) : moment;
           picture = presetPass.draw(picture, fitted, ms, seed, app.renderer);
           // The camcorder's REC display is on the first tile only.
@@ -557,7 +556,8 @@ async function sharedRenderer(opts: PackRendererOpts): Promise<PackRenderer> {
 }
 
 /** A live look or Riso colours the picture itself: a preset over it brings only its cut. */
-const cutOnly = (opts: PackRendererOpts) => Boolean(opts.look) || opts.style === 'riso';
+/** A live look, Riso and a Wild Card take only a preset's cuts: no camera, flashes, technique or colour of its own. */
+const cutOnly = (opts: PackRendererOpts) => Boolean(opts.look) || opts.style === 'riso' || Boolean(opts.plainLook);
 
 /** How a card's edit preset cuts the reel: its rhythm, and how long its dissolves take. */
 const durationOf = (opts: PackRendererOpts) => opts.durationMs ?? FULL_CLIP_MS;

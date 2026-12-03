@@ -514,9 +514,9 @@ test('the live looks and Riso are cut in a preset of the song; Screenshot, Windo
   }
 });
 
-test('over a live look or Riso the renderer takes only the preset\'s cut, never its colour or camera', () => {
+test('over a live look, Riso or a Wild Card the renderer takes only the preset\'s cut, never its colour or camera', () => {
   const source = readFileSync(new URL('../src/pack-renderer.ts', import.meta.url), 'utf8');
-  assert.match(source, /const cutOnly = \(opts: PackRendererOpts\) => Boolean\(opts\.look\) \|\| opts\.style === 'riso';/);
+  assert.match(source, /const cutOnly = \(opts: PackRendererOpts\) => Boolean\(opts\.look\) \|\| opts\.style === 'riso' \|\| Boolean\(opts\.plainLook\);/);
   assert.match(source, /const presetLook = cutOnly\(current\) \? null : preset;/);
   assert.match(source, /if \(presetLook && picture\) \{/);
 });

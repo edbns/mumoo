@@ -352,13 +352,14 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
   return segments;
 }
 
-/** The edit's cuts with `asset` playing the last moments of its clip from the start up to the cut nearest `OPENER_MS`; what played before that cut goes. */
+/** The edit's cuts with `asset` playing the last moments of its clip from the start up to the cut nearest `OPENER_MS` (or the whole clip, when shorter); what played before that cut goes. */
 function withOpener(planned: readonly Segment[], asset: number, shots: readonly Shot[], durationMs: number): Segment[] {
   const near = planned.map(segment => segment.atMs).filter(at => at >= OPENER_FROM_MS && at <= OPENER_TO_MS)
     .sort((a, b) => Math.abs(a - OPENER_MS) - Math.abs(b - OPENER_MS))[0];
-  const cut = Math.min(durationMs, near ?? OPENER_MS);
   const clipStart = Math.min(...shots.map(shot => shot[0]));
   const clipEnd = Math.max(...shots.map(shot => shot[1]));
+  // A meme shorter than its place plays once, whole, and the edit takes over where it ends: repeated, it looks broken.
+  const cut = Math.min(durationMs, clipEnd - clipStart, near ?? OPENER_MS);
   const from = Math.max(clipStart, clipEnd - cut);
   const after = planned.filter(segment => segment.endMs > cut).map(segment => segment.atMs >= cut ? segment
     : { ...segment, atMs: cut, fromMs: segment.pieceEndMs > segment.startMs ? segment.fromMs + cut - segment.atMs : segment.fromMs });

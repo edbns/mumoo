@@ -51,7 +51,7 @@ test('each Wild Card brings a meme the person has not seen, and only once they h
   assert.equal(pack.pickMeme([{ ...memes[0], shots: undefined }], 'song:visit', 0), null, 'a clip with no shots is no opener');
 });
 
-test('a Wild Card is the meme, then an edit of the song\'s footage of its own, cut in a preset but with no colour of its own', () => {
+test('a Wild Card is the meme, then an edit of the song\'s footage of its own, cut in a preset\'s rhythm with nothing else of it', () => {
   const library = filed('r', 'rave-warehouse', 40);
   const [meme] = filed('meme', 'funny-memes', 1);
   const card = pack.wildCard(techno, 3, library, meme, {}, { seed: 'visit' });
@@ -62,6 +62,7 @@ test('a Wild Card is the meme, then an edit of the song\'s footage of its own, c
   assert.ok(card.reelIds.slice(1).every(id => id.startsWith('r')), 'the rest from the song\'s board');
   assert.ok(card.preset && card.presetTake, 'cut and moved in the preset');
   assert.equal(card.look, undefined);
+  assert.equal(card.technique, undefined, 'no trails, glitch or any technique: only the cuts');
   assert.equal(card.grade, undefined);
   assert.ok(card.id.length <= 120, card.id);
   const next = pack.wildCard(techno, 6, library, meme, {}, { seed: 'visit' });

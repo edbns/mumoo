@@ -834,8 +834,7 @@ export function pickMeme(memes: readonly LibraryPicture[], seed: string, turn: n
 
 /**
  * A Wild Card: the last moments of `meme` (`OPENER_MS`, `planReel`), then a Directed edit of the song's footage dealt afresh for this
- * page (its own pictures, preset take and technique), cut and moved like any other but with no colour of its own: no preset look,
- * live look or lyric grade. Null when the footage gives no edit to follow it.
+ * page (its own pictures and preset take), with only the preset's cuts: no camera technique, preset look, live look or lyric grade. Null when the footage gives no edit to follow it.
  */
 export function wildCard(profile: CreativeProfileV1, page: number, pool: readonly LibraryPicture[], meme: LibraryPicture, learning: ShelfLearning = {}, deal: Deal = {}): CreativesPackSlot | null {
   const fresh = { ...deal, seed: `${deal.seed ?? ''}:wild:${page}` };
@@ -854,6 +853,7 @@ export function wildCard(profile: CreativeProfileV1, page: number, pool: readonl
   };
   delete card.grade;
   delete card.look;
+  delete card.technique;
   delete card.colourFit;
   const pins = base.reelPins?.filter(pin => reelIds.includes(pin.id)) ?? [];
   if (pins.length) card.reelPins = pins;

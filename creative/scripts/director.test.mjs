@@ -258,8 +258,11 @@ test('a Wild Card opens on the last two seconds of its meme, to the cut nearest 
     const plain = planReel(assets.slice(1), MUSIC, seed, DURATION);
     assert.ok(plain.some(segment => segment.atMs === opener.endMs) || opener.endMs === OPENER_MS, 'the meme hands over on a cut of the edit');
   }
-  const short = { kind: 'clip', shots: [[0, 900]] };
-  const opener = planReel([short, CLIP, PHOTO], MUSIC, 4, DURATION, undefined, [], 0)[0];
-  assert.equal(opener.fromMs, 0, 'a meme shorter than its place plays from its start');
+  for (const length of [900, 1700]) {
+    const short = { kind: 'clip', shots: [[0, length]] };
+    const [opener, next] = planReel([short, CLIP, PHOTO], MUSIC, 4, DURATION, undefined, [], 0);
+    assert.deepEqual([opener.fromMs, opener.endMs], [0, length], `a ${length} ms meme plays once, whole, never repeated`);
+    assert.equal(next.atMs, length, 'and the edit takes over where it ends');
+  }
   assert.deepEqual(planReel([PHOTO, CLIP, PHOTO], MUSIC, 4, DURATION, undefined, [], 0), planReel([PHOTO, CLIP, PHOTO], MUSIC, 4, DURATION), 'a photo is no opener');
 });
