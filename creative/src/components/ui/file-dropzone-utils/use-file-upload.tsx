@@ -11,6 +11,17 @@ function matchesAccept(file: File, accept: string) {
 }
 
 /**
+ * What the file dialog is told it may show. On a computer only the extensions: a type with a wildcard (`audio/*`) makes the
+ * browser look up every kind of file it covers before the dialog opens, which can take seconds. A phone keeps the whole list, as
+ * the types are what make it offer its photo and video library.
+ */
+function dialogAccept(accept: string) {
+  const extensions = accept.split(',').map((item) => item.trim()).filter((item) => item.startsWith('.'))
+  const computer = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
+  return computer && extensions.length ? extensions.join(',') : accept
+}
+
+/**
  * Drag-and-drop and the file dialog for one file (from the 21st.dev "File Dropzone", reduced to what a single song needs), or with
  * `onSelectMany` for several at once. A file that is not allowed is reported in `errors` and never reaches `onSelect` / `onSelectMany`.
  */
@@ -39,7 +50,7 @@ export function useFileUpload({ accept, onSelect, onSelectMany }: { accept: stri
       ref: inputRef,
       type: 'file' as const,
       id: `${id}-file-input`,
-      accept,
+      accept: dialogAccept(accept),
       multiple: Boolean(onSelectMany),
       onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
         take(event.target.files)

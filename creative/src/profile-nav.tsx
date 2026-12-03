@@ -12,6 +12,17 @@ export function ProfileNav({ current, onSelect }: { current: ProfileTab; onSelec
   return <NotchNav label="Media" items={TABS} current={current} onSelect={onSelect} />;
 }
 
+export type TransactionsTab = 'usage' | 'invoices';
+const TRANSACTIONS_TABS = [
+  { id: 'usage', label: 'Credit usage' },
+  { id: 'invoices', label: 'Invoices' },
+] as const;
+
+/** Transactions, split the same way: the credits spent and given back, or what was paid. */
+export function TransactionsNav({ current, onSelect }: { current: TransactionsTab; onSelect: (tab: TransactionsTab) => void }) {
+  return <NotchNav label="Transactions" items={TRANSACTIONS_TABS} current={current} onSelect={onSelect} />;
+}
+
 export type LinksTab = Extract<AccountPage, 'links' | 'my-links'>;
 const LINKS_TABS = [
   { id: 'links', label: 'Create Smart Link' },

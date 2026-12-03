@@ -3,7 +3,7 @@ import { MagicLinkOtpLogin, type MagicLinkStep } from '@/components/ui/magic-lin
 import { Modal } from '@/components/ui/modal';
 import type { SignInReason } from './account-hint';
 import { LEGAL_PATHS } from './site-paths';
-import { warmHumanCheck } from './human-check';
+import { dropHumanCheck, warmHumanCheck } from './human-check';
 
 const TERMS_URL = LEGAL_PATHS.terms;
 const PRIVACY_URL = LEGAL_PATHS.privacy;
@@ -31,7 +31,8 @@ export function SignInDialog({ open, onClose, onSendCode, onCheckCode, onGoogle,
   const start = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (open) warmHumanCheck(); else setStep('email');
+    if (open) warmHumanCheck('sign-in');
+    else { dropHumanCheck(); setStep('email'); }
   }, [open]);
 
   useEffect(() => {

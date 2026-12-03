@@ -23,8 +23,8 @@ export default async function handler(request) {
         select
           coalesce((select sum(videos) from credit_orders where status = 'paid'), 0)::int as sold,
           coalesce((select sum(videos) from credit_bonuses where revoked_at is null), 0)::int as bonus,
-          coalesce((select sum(videos) from credit_spends where not free and render_id is not null), 0)::int as used,
-          (select count(*)::int from credit_spends where free and render_id is not null) as free,
+          coalesce((select sum(videos) from credit_spends where not free and render_id is not null and refunded_at is null), 0)::int as used,
+          (select count(*)::int from credit_spends where free and render_id is not null and refunded_at is null) as free,
           (select count(distinct user_id)::int from credit_orders where status = 'paid') as buyers`,
       db()`
         select currency, status, count(*)::int as orders, coalesce(sum(amount), 0)::bigint as amount,

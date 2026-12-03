@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { allowanceOf, confirmVideo, releaseReservation, releaseVideo, reserveVideo } from '../netlify/lib/credits.mjs';
+import { allowanceOf, confirmVideo, creditUsageOf, releaseReservation, releaseVideo, reserveVideo } from '../netlify/lib/credits.mjs';
 import { db } from '../netlify/lib/person.mjs';
 
 /** Live check of spending credits against Postgres. Needs .env.local; skipped without it. */
@@ -36,6 +36,12 @@ test('the first video is free, then each takes a credit, none are left after, an
     assert.equal((await allowanceOf(id)).credits, 1);
     await releaseVideo(id, job);
     assert.equal((await allowanceOf(id)).credits, 2);
+    await releaseVideo(id, job);
+    assert.equal((await allowanceOf(id)).credits, 2, 'a credit is given back once');
+    // The failed one is kept, marked as given back, for the person's credit usage; the one that never started leaves nothing.
+    const usage = await creditUsageOf(id);
+    assert.equal(usage.length, 2);
+    assert.deepEqual(usage.map(entry => [entry.free, entry.credits, entry.returned, entry.made, entry.failed]).sort(), [[0, 1, 1, 0, 1], [1, 0, 0, 1, 0]]);
 
     // A video that was made and kept is never given back, even if the worker later says the job is gone.
     const kept = await reserveVideo(id);

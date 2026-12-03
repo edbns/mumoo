@@ -108,7 +108,7 @@ export function creditsAdded(videos, credits, paid, siteUrl, bonus = 0) {
       : `You’re all set! We’ve added **${videos} video credits** to your account.`),
     p('One credit makes one video, and your credits never expire.'),
     facts([['You paid', paid], ['Your balance', `${credits} ${credits === 1 ? 'credit' : 'credits'}`]]),
-    button('View invoice', `${home}/invoices`),
+    button('View invoice', `${home}/transactions/invoices`),
     note('Your payment was processed by Polar, so you may see Polar on your statement.'),
   ], { siteUrl });
 }

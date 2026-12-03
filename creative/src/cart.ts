@@ -130,6 +130,11 @@ export function cardThumbnail(card: HTMLCanvasElement): string {
   return small.toDataURL('image/jpeg', 0.7);
 }
 
+/** Empties every saved cart at once, for a page about to be left: the `useCart` state would be saved too late. */
+export function forgetCarts() {
+  try { sessionStorage.removeItem(KEY); } catch { /* storage blocked: nothing was saved */ }
+}
+
 /** The cart of the song and clip being worked on (empty when there is none), backed by every saved cart. */
 export function useCart(songKey: string) {
   const [carts, setCarts] = useState(() => {

@@ -29,7 +29,7 @@ export default async function handler(request) {
         r as (select refunded_at::date as day, count(*)::int as n from credit_orders where status = 'refunded' and refunded_at >= (select day from since) group by 1),
         q as (select finished_at::date as day, count(*) filter (where status = 'done')::int as done, count(*) filter (where status = 'failed')::int as failed
               from render_queue where finished_at >= (select day from since) group by 1),
-        f as (select created_at::date as day, count(*)::int as n from credit_spends where free and render_id is not null and created_at >= (select day from since) group by 1),
+        f as (select created_at::date as day, count(*)::int as n from credit_spends where free and render_id is not null and refunded_at is null and created_at >= (select day from since) group by 1),
         up as (select created_at::date as day, count(*)::int as n from uploads where created_at >= (select day from since) group by 1),
         l as (select created_at::date as day, count(*)::int as n from smart_links where created_at >= (select day from since) group by 1),
         v as (select day, sum(views)::int as n from smart_link_views where day >= (select day from since) group by 1),
@@ -59,7 +59,7 @@ export default async function handler(request) {
           (select count(*)::int from app_users where last_seen_at > now() - interval '7 days') as active_7,
           (select count(*)::int from app_users where last_seen_at > now() - interval '30 days') as active_30,
           (select count(distinct user_id)::int from credit_orders where status = 'paid') as buyers,
-          (select count(distinct user_id)::int from credit_spends where render_id is not null) as makers,
+          (select count(distinct user_id)::int from credit_spends where render_id is not null and refunded_at is null) as makers,
           (select count(*)::int from render_queue where status in ('queued', 'starting', 'running')) as rendering,
           (select count(*)::int from smart_links) as links,
           (select count(*)::int from referrals) as referred,

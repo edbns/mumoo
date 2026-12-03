@@ -41,8 +41,8 @@ test('the receipt says what was added and paid, with a button to the invoice', (
   const { subject, text, html } = LETTERS['credits added'];
   assert.equal(subject, 'Your 100 mumoo video credits are ready');
   assert.match(text, /You paid: \$20\.00\nYour balance: 120 credits/);
-  assert.match(text, /View invoice: https:\/\/mumoo-staging\.netlify\.app\/invoices/);
-  assert.match(html, /href="https:\/\/mumoo-staging\.netlify\.app\/invoices"[^>]*>View invoice</);
+  assert.match(text, /View invoice: https:\/\/mumoo-staging\.netlify\.app\/transactions\/invoices/);
+  assert.match(html, /href="https:\/\/mumoo-staging\.netlify\.app\/transactions\/invoices"[^>]*>View invoice</);
 });
 
 test('an invited friend\'s receipt counts the invite, and the inviter is told what they earned', () => {

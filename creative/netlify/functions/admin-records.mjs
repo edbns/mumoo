@@ -18,7 +18,7 @@ const LISTS = {
                from credit_orders where status = 'paid' group by user_id) o on o.user_id = u.id
     left join (select user_id, sum(videos) as given from credit_bonuses where revoked_at is null group by user_id) b on b.user_id = u.id
     left join (select user_id, sum(videos) filter (where not free and render_id is not null) as used, bool_or(free and render_id is not null) as free
-               from credit_spends group by user_id) s on s.user_id = u.id
+               from credit_spends where refunded_at is null group by user_id) s on s.user_id = u.id
     left join (select user_id, count(*) filter (where status = 'done') as done, count(*) filter (where status = 'failed') as failed
                from render_queue group by user_id) q on q.user_id = u.id
     left join (select user_id, count(*) as n, sum(bytes) as bytes from uploads group by user_id) up on up.user_id = u.id
@@ -35,7 +35,7 @@ const LISTS = {
     select q.id, u.email, q.status, q.attempts, q.error, q.created_at, q.started_at, q.finished_at,
       extract(epoch from q.started_at - q.created_at)::int as wait_s, extract(epoch from q.finished_at - q.started_at)::int as make_s,
       coalesce(s.free, false) as free
-    from render_queue q join app_users u on u.id = q.user_id left join credit_spends s on s.render_id = q.id
+    from render_queue q join app_users u on u.id = q.user_id left join credit_spends s on s.render_id = q.id and s.refunded_at is null
     order by q.created_at desc limit ${LIMIT}`,
   links: sql => sql`
     select l.slug, u.email, l.link->>'title' as title, l.link->>'artist' as artist, l.created_at, l.updated_at,

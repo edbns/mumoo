@@ -42,9 +42,20 @@
   status = 200
 
 [[redirects]]
-  from = "/invoices"
+  from = "/transactions"
   to = "/index.html"
   status = 200
+
+[[redirects]]
+  from = "/transactions/invoices"
+  to = "/index.html"
+  status = 200
+
+# The receipts we already sent link here.
+[[redirects]]
+  from = "/invoices"
+  to = "/transactions/invoices"
+  status = 301
 
 [[redirects]]
   from = "/settings"

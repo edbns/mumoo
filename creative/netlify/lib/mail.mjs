@@ -33,8 +33,11 @@ export async function sendMail({ to, subject, text, html, once }) {
 async function sendWithSes({ to, subject, text, html, once }) {
   const sql = once && process.env.DATABASE_URL ? db() : null;
   if (sql) {
-    await sql`delete from mail_sent where at < now() - interval '1 day'`;
-    const [fresh] = await sql`insert into mail_sent (key) values (${once}) on conflict do nothing returning key`;
+    // A key over a day old is cleared on its own, so an old send never holds back this one and the sign-in code waits for nothing more.
+    const [fresh] = await sql`
+      insert into mail_sent (key) values (${once})
+      on conflict (key) do update set at = now() where mail_sent.at < now() - interval '1 day'
+      returning key`;
     if (!fresh) return;
   }
   smtp ??= createTransport({
@@ -47,6 +50,7 @@ async function sendWithSes({ to, subject, text, html, once }) {
   });
   try {
     await smtp.sendMail({ from: FROM, to, subject, text, ...(html ? { html } : {}) });
+    if (sql) void sql`delete from mail_sent where at < now() - interval '1 day'`.catch(() => undefined);
   } catch (cause) {
     if (sql) await sql`delete from mail_sent where key = ${once}`;
     throw new Error('Email was refused.', { cause });

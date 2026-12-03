@@ -36,14 +36,39 @@ function loadTurnstile(): Promise<Turnstile> {
   return loading;
 }
 
-/** Fetches Cloudflare's script ahead of the first request, so the check adds no wait to it. */
-export function warmHumanCheck() {
-  if (SITE_KEY) void loadTurnstile().catch(() => undefined);
+/** A token lasts five minutes from when Cloudflare gives it; one asked for ahead is used only while well inside that. */
+const AHEAD_MS = 4 * 60_000;
+/** A token being asked for ahead of the request that will carry it. */
+let ahead: { action: string; at: number; token: Promise<string> } | null = null;
+
+/**
+ * Asks Cloudflare for the token of `action` as the form opens, while the person types, so pressing Send does not wait for the
+ * check. A tick box Cloudflare wants then shows up already, in the form.
+ */
+export function warmHumanCheck(action: string) {
+  if (!SITE_KEY || (ahead && ahead.action === action && Date.now() - ahead.at < AHEAD_MS)) return;
+  const token = issue(SITE_KEY, action);
+  ahead = { action, at: Date.now(), token };
+  token.catch(() => { if (ahead?.token === token) ahead = null; });
 }
 
-/** Headers carrying a fresh token for `action`, or none without a site key. Fails with the words to show. */
+/** The form closed: a token asked for ahead is not waited for again (its tick box, if any, went with the form). */
+export function dropHumanCheck() {
+  ahead = null;
+}
+
+/** Headers carrying a fresh token for `action`, or none without a site key: the one asked for ahead, else a new one. Fails with the words to show. */
 export async function humanHeaders(action: string): Promise<Record<string, string>> {
   if (!SITE_KEY) return {};
+  const early = ahead && ahead.action === action && Date.now() - ahead.at < AHEAD_MS ? ahead.token : null;
+  ahead = null;
+  const key = SITE_KEY;
+  const token = early ? await early.catch(() => issue(key, action)) : await issue(key, action);
+  return { [HUMAN_HEADER]: token };
+}
+
+/** A token for `action`, each usable once. */
+async function issue(sitekey: string, action: string): Promise<string> {
   const failed = new Error('Couldn’t check you’re a person. Turn off anything blocking challenges.cloudflare.com, then try again.');
   const turnstile = await loadTurnstile().catch(() => { throw failed; });
   let spot = document.querySelector<HTMLElement>('[data-human-check]');
@@ -60,17 +85,16 @@ export async function humanHeaders(action: string): Promise<Record<string, strin
   spot.append(box);
   let id: string | undefined;
   try {
-    const token = await new Promise<string>((resolve, reject) => {
+    return await new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => reject(failed), WAIT_MS);
       id = turnstile.render(box, {
-        sitekey: SITE_KEY, action, appearance: 'interaction-only', theme: 'dark', 'refresh-expired': 'never',
+        sitekey, action, appearance: 'interaction-only', theme: 'dark', 'refresh-expired': 'never',
         callback: (value) => { clearTimeout(timer); resolve(value); },
         'error-callback': () => { clearTimeout(timer); reject(failed); return true; },
         'timeout-callback': () => { clearTimeout(timer); reject(failed); },
         'before-interactive-callback': () => { box.style.cssText = own ? '' : 'margin-top:12px'; },
       });
     });
-    return { [HUMAN_HEADER]: token };
   } finally {
     if (id) turnstile.remove(id);
     box.remove();

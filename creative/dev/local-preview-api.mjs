@@ -62,6 +62,14 @@ const sampleInvoices = () => [
   { id: 'preview-invoice-3', number: 'MUM-0001', createdAt: '2026-10-28T09:15:00Z', description: '20 video credits', amount: 500, currency: 'USD', status: 'refunded' },
 ];
 
+/** Credit usage as the page shows it: an order still being made, one with a video that failed and gave its credit back, the free video and an invite bonus. */
+const sampleCreditUsage = () => [
+  { kind: 'videos', id: 'preview-order-3', at: new Date(Date.now() - 60_000).toISOString(), videos: 4, free: 0, credits: 4, returned: 0, making: 2, made: 2, failed: 0, cancelled: 0 },
+  { kind: 'videos', id: 'preview-order-2', at: '2026-11-09T19:10:00Z', videos: 5, free: 0, credits: 5, returned: 1, making: 0, made: 4, failed: 1, cancelled: 0 },
+  { kind: 'bonus', id: 'bonus-1', at: '2026-11-09T18:05:00Z', credits: 10, reason: 'referred', revoked: false },
+  { kind: 'videos', id: 'preview-order-1', at: '2026-11-02T10:00:00Z', videos: 1, free: 1, credits: 0, returned: 0, making: 0, made: 1, failed: 0, cancelled: 0 },
+];
+
 const b64 = value => Buffer.from(value).toString('base64url');
 
 /** The signed-in email, from the stand-in's cookie. */
@@ -168,6 +176,7 @@ export function localPreviewApi() {
         renders = renders.filter(item => item.id !== idOf(request));
         send(response, 200, { renders });
       }));
+      route('/api/credit-usage', 'GET', signedIn(async (_email, _request, response) => send(response, 200, { credits: 116, freeVideo: false, entries: sampleCreditUsage() })));
       route('/api/invoices', 'GET', signedIn(async (_email, request, response) => (idOf(request)
         ? send(response, 202, { error: 'Invoices come from Polar, which the local preview does not reach.' })
         : send(response, 200, { invoices: sampleInvoices() }))));

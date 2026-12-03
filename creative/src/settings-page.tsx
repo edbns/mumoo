@@ -1,4 +1,4 @@
-import { CheckIcon, CopyIcon, Trash2Icon } from '@/components/icons';
+import { CheckIcon, CopyIcon, LoaderCircleIcon, Trash2Icon } from '@/components/icons';
 import { useRef, useState, type FormEvent } from 'react';
 import { FIELD, POPUP_FIELD } from '@/components/ui/field';
 import { ActionDialog } from '@/components/ui/action-dialog';
@@ -11,7 +11,7 @@ import { leaveFor } from './site-paths';
 /** How long the confirmation is read before the page reloads. */
 const RELOAD_MS = 2000;
 
-/** In a popup, which is itself the muted grey, a field is drawn in the page's dark so it can be seen before it is clicked. */
+const Spinner = () => <LoaderCircleIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" />;
 
 /** The person's settings: changing the email (with a code sent to the new address, so everything they made stays with them), and deleting the account. */
 export default function SettingsPage() {
@@ -20,27 +20,28 @@ export default function SettingsPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
+  /** What is being done now, so its button says so. */
+  const [busy, setBusy] = useState<'sending' | 'checking' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function run(work: () => Promise<void>) {
-    setBusy(true); setError(''); setNotice('');
+  async function run(doing: 'sending' | 'checking', work: () => Promise<void>) {
+    setBusy(doing); setError(''); setNotice('');
     try { await work(); } catch (cause) {
       setError(friendlyError(cause, 'That didn’t work. Try again in a sec.'));
-    } finally { setBusy(false); }
+    } finally { setBusy(null); }
   }
 
   function sendCode(event: FormEvent) {
     event.preventDefault();
     const next = email.trim();
     if (next.toLowerCase() === current.toLowerCase()) { setError('That’s already your email.'); return; }
-    void run(async () => { await requestEmailChange(next); setSentTo(next); setCode(''); });
+    void run('sending', async () => { await requestEmailChange(next); setSentTo(next); setCode(''); });
   }
 
   function confirm(event: FormEvent) {
     event.preventDefault();
-    void run(async () => {
+    void run('checking', async () => {
       await confirmEmailChange(sentTo!, code.trim());
       setNotice(`Your email is now ${sentTo}. Everything you made is still yours.`);
       setSentTo(null); setEmail(''); setCode('');
@@ -58,7 +59,7 @@ export default function SettingsPage() {
         ? <form onSubmit={sendCode} className="flex flex-col gap-3">
           <input className={FIELD} type="email" required autoComplete="email" aria-label="New email address" placeholder="New email address"
             value={email} onChange={event => setEmail(event.target.value)} />
-          <div className="flex justify-end"><Button type="submit" disabled={busy || !email.trim()}>Send code</Button></div>
+          <div className="flex justify-end"><Button type="submit" disabled={busy !== null || !email.trim()}>{busy === 'sending' ? <><Spinner />Sending code…</> : 'Send code'}</Button></div>
         </form>
         : <form onSubmit={confirm} className="flex flex-col gap-3">
           <p className="m-0 text-sm text-muted-foreground">We sent a code to {sentTo}. Enter it to confirm.</p>
@@ -66,7 +67,7 @@ export default function SettingsPage() {
             value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} />
           <div className="flex items-center justify-between gap-3">
             <Button variant="secondary" size="sm" onClick={() => { setSentTo(null); setError(''); }}>Use a different email</Button>
-            <Button type="submit" disabled={busy || code.length !== 6}>Confirm</Button>
+            <Button type="submit" disabled={busy !== null || code.length !== 6}>{busy === 'checking' ? <><Spinner />Checking…</> : 'Confirm'}</Button>
           </div>
         </form>}
 

@@ -14,7 +14,7 @@ import { StylePrintRunner, useClipTempo, useStyleGuess } from './style-print-run
 import { useLyricMeaning } from './lyric-meaning-cloud';
 import { useHeardLyrics } from './heard-lyrics';
 import { SHELF_ROWS } from './creatives-pack';
-import { ownIdsOf, useCart, songKeyOf } from './cart';
+import { forgetCarts, ownIdsOf, useCart, songKeyOf } from './cart';
 import { CartPanel, ChooseFewer, ChosenBar, DownloadNotice, type CartAction, type CartLine, type ChosenLimit } from './cart-panel';
 import { CREDITS_BOUGHT, TOO_MANY_CHOSEN, askToBuyCredits, type TooMany } from './credit-events';
 import { handOverCheckout } from './purchase-credits';
@@ -35,12 +35,12 @@ import { AnalyzingScreen, type PaintProgress } from './analyzing-screen';
 import { StepNav, type StepNumber } from './step-nav';
 import { ArrowLeftIcon, CheckIcon, Link2Icon, RotateCcwIcon, XIcon } from '@/components/icons';
 import { AccountPlaceholder, askSignIn } from './account-hint';
-import { PAGE_PATHS, PAGE_TITLES, UPLOADS_PATH, pageAt, uploadsAt, type AccountPage } from './account-pages';
-import { LinksNav, ProfileNav, type ProfileTab } from './profile-nav';
+import { INVOICES_PATH, PAGE_PATHS, PAGE_TITLES, UPLOADS_PATH, invoicesAt, pageAt, uploadsAt, type AccountPage } from './account-pages';
+import { LinksNav, ProfileNav, TransactionsNav, type ProfileTab, type TransactionsTab } from './profile-nav';
 import { ClipPicker } from './clip-picker';
 import { LegalCorner } from './legal-corner';
 import { keepReferral } from './referral';
-import { arrive } from './site-paths';
+import { arrive, leaveFor } from './site-paths';
 import { arriveAt, expectArrival, noArrival } from './arrival';
 import { LinksSkeleton } from './links-skeleton';
 import { useFreeVideo } from './use-free-video';
@@ -70,14 +70,17 @@ function App() {
   /** The page being shown: making creatives, or a page of the person's account (the work underneath is kept as it was). */
   const [page, setPage] = useState<AccountPage>(() => pageAt(location.pathname));
   const [profileTab, setProfileTab] = useState<ProfileTab>(() => (uploadsAt(location.pathname) ? 'uploads' : 'creatives'));
+  const [transactionsTab, setTransactionsTab] = useState<TransactionsTab>(() => (invoicesAt(location.pathname) ? 'invoices' : 'usage'));
   /** The address the page opened with keeps its query (a sign-in or checkout coming back reads it); a page moved to has none of another's (My Smart Links' ?link=). */
   const opened = useRef(true);
   useEffect(() => {
-    const path = page === 'history' && profileTab === 'uploads' ? UPLOADS_PATH : PAGE_PATHS[page] ?? '/';
+    const path = page === 'history' && profileTab === 'uploads' ? UPLOADS_PATH
+      : page === 'transactions' && transactionsTab === 'invoices' ? INVOICES_PATH : PAGE_PATHS[page] ?? '/';
     if (location.pathname !== path) history.replaceState(history.state, '', opened.current ? path + location.search + location.hash : path);
     opened.current = false;
-    document.title = page === 'history' && profileTab === 'uploads' ? 'Your uploads · mumoo' : PAGE_TITLES[page];
-  }, [page, profileTab]);
+    document.title = page === 'history' && profileTab === 'uploads' ? 'Your uploads · mumoo'
+      : page === 'transactions' && transactionsTab === 'invoices' ? 'Invoices · mumoo' : PAGE_TITLES[page];
+  }, [page, profileTab, transactionsTab]);
   /** Pressing Create Smart Link opens the editor anew, so an edit in progress gives way to the new-link draft. */
   const [linksOpened, setLinksOpened] = useState(0);
   /** The creatives are shown only after the song is analysed and every poster is painted. */
@@ -96,7 +99,7 @@ function App() {
     window.addEventListener('scroll', keep, { passive: true });
     return () => window.removeEventListener('scroll', keep);
   }, [page]);
-  useEffect(() => { workScroll.current = 0; window.scrollTo({ top: 0 }); }, [profileTab, step, inCreatives]);
+  useEffect(() => { workScroll.current = 0; window.scrollTo({ top: 0 }); }, [profileTab, transactionsTab, step, inCreatives]);
   useEffect(() => { window.scrollTo({ top: page === 'create' ? workScroll.current : 0 }); }, [page]);
   // Nothing is kept between visits except the cart: a refresh starts over, so what an earlier version left in this browser goes.
   useEffect(() => { forgetSession(); }, []);
@@ -365,6 +368,17 @@ function App() {
     setCartOpen(false);
   }
 
+  /**
+   * The Start over button: a fresh page on the song step, with nothing of this song left in any part of the work. While videos are
+   * being made the page stays, so their progress keeps showing; they would be picked up again after a reload all the same.
+   */
+  function startAfresh() {
+    if (download.progress !== null) { startOver(); return; }
+    stop();
+    forgetCarts();
+    leaveFor('/');
+  }
+
   async function play(fromStart = false) {
     if (!buffer || !clipValid) return;
     const request = ++playback.current;
@@ -481,6 +495,7 @@ function App() {
         : <button type="button" className="masthead-logo" aria-label="Back to Create" onClick={goCreate}><img src="/brand/mumoo-logo.png" alt="" /></button>}
       {page === 'create' && <StepNav current={currentStep} onSelect={goToStep} />}
       {page === 'history' && <ProfileNav current={profileTab} onSelect={setProfileTab} />}
+      {page === 'transactions' && <TransactionsNav current={transactionsTab} onSelect={setTransactionsTab} />}
       {(page === 'links' || page === 'my-links') && <LinksNav current={page} onSelect={tab => { if (tab === 'links') setLinksOpened(count => count + 1); setPage(tab); }} />}
       <div className="masthead-actions">
         {page === 'create' && buffer && <Button variant="secondary" onClick={() => setAskingStartOver(true)}><RotateCcwIcon aria-hidden="true" className="size-4" />Start over</Button>}
@@ -491,7 +506,7 @@ function App() {
     </header>
     <ActionDialog open={askingStartOver} onClose={() => setAskingStartOver(false)} title="Start over with another song?"
       description="Your song, lyrics and chosen videos get cleared. Your uploads stay in Media."
-      cancelLabel="Keep this song" confirmLabel="Start over" onConfirm={async () => startOver()} />
+      cancelLabel="Keep this song" confirmLabel="Start over" onConfirm={async () => startAfresh()} />
     {/* A guess is asked wherever the creator is when it arrives, until the creatives are shown; closing it is "not sure". */}
     <Modal open={page === 'create' && styleGuess.status === 'asking' && stage !== 'revealed' && !style} onClose={() => answerGuess('unsure')}
       title={styleGuess.status === 'asking' ? <>Sounds like {capitalised(styleGuess.style.name)}</> : ''}
@@ -521,7 +536,7 @@ function App() {
       onFewer={() => { if (tooMany) setChosenLimit({ have: tooMany.have, free: tooMany.free }); setTooMany(null); setCartOpen(true); }} />
     {download.message && <DownloadNotice message={download.message} onDismiss={download.dismiss} />}
     {IS_ALIGNMENT_STAGING && !accessToken && <StagingAccess onAccess={setAccessToken} />}
-    {page !== 'create' && <Suspense fallback={page === 'links' ? <LinksSkeleton /> : null}><ProfilePage key={page === 'links' ? `links-${linksOpened}` : page} page={page} tab={profileTab} delivered={delivered} onNavigate={setPage} /></Suspense>}
+    {page !== 'create' && <Suspense fallback={page === 'links' ? <LinksSkeleton /> : null}><ProfilePage key={page === 'links' ? `links-${linksOpened}` : page} page={page} tab={profileTab} transactionsTab={transactionsTab} delivered={delivered} onNavigate={setPage} /></Suspense>}
     {/* The work stays exactly as it was while a page of the account is open: hidden, but still laid out, so its drawings are not cleared and redrawn. */}
     <div className={page === 'create' ? 'contents' : 'invisible fixed inset-0 overflow-hidden'} inert={page !== 'create'}>
     {!inCreatives ? <main className={step === 1 ? 'desktop trim flex-1 grid-cols-[minmax(320px,900px)] content-center py-8' : 'desktop trim'}>
