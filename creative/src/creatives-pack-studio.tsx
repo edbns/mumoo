@@ -166,6 +166,22 @@ const LEAD = 1;
 /** Templates on the page at a time (two rows of four), so the browser draws only these; each Refresh shows the next of them. */
 const SHELF_PAGE = 8;
 /** On staging a card's name says its camera technique too, so the owner can find the one she is trying out. */
+/** Techniques that stand out so much that a page shows each on one card at most, so the edits it sits among still show. */
+const ONCE_A_PAGE = new Set(['trails', 'glitch']);
+
+/** The page's cards with each of `ONCE_A_PAGE` kept on the first card that has it; the others play their edit as it is. */
+function onlyOnceEach<Card extends { slot: CreativesPackSlot }>(cards: Card[]): Card[] {
+  const shown = new Set<string>();
+  return cards.map(card => {
+    const id = card.slot.technique?.id;
+    if (!id || !ONCE_A_PAGE.has(id)) return card;
+    if (!shown.has(id)) { shown.add(id); return card; }
+    const slot = { ...card.slot };
+    delete slot.technique;
+    return { ...card, slot };
+  });
+}
+
 const SHOW_TECHNIQUE = ['mumoo-staging.netlify.app', 'localhost', '127.0.0.1'].includes(globalThis.location?.hostname ?? '');
 /** A poster not drawn by then is left for a second try after the rest: one stalled picture never holds the whole shelf. */
 const CARD_DRAW_MS = DRAW_HOLD_MS;
@@ -345,15 +361,15 @@ export function CreativesPackStudio({
   // With their own media on the shelf, no card shows ours: not our library, an approved photo, or a look baked on one.
   const showsOurs = (slot: CreativesPackSlot) => ownPool !== null && !ownFor(slot.row) && ownPoolIds(slot).length === 0
     && Boolean(slot.effectId || slot.plateId || slot.libraryId || slot.reelIds);
-  const cards = uploads.batchPercent !== null ? []
-    : onPage.flatMap(def => view[def.id].slots.filter(slot => !showsOurs(slot)).slice(0, LEAD).map(slot => ({ def, slot })));
+  const cards = onlyOnceEach(uploads.batchPercent !== null ? []
+    : onPage.flatMap(def => view[def.id].slots.filter(slot => !showsOurs(slot)).slice(0, LEAD).map(slot => ({ def, slot }))));
   const pack = cards.map(card => card.slot);
   const allReady = cards.every(card => readyCards.has(card.slot.id));
 
   const cueKey = JSON.stringify(composition.cues);
   // What every card depends on besides its own row: the song and its words.
   const songKey = `${profile.clip.sourceSha256}|${cueKey}|${music?.beatsMs.join(',') ?? ''}`;
-  const cardKey = (slot: CreativesPackSlot) => `${songKey}|${lyricsOn()}|${pictureIds}|${slot.id}:${slot.grade ? Object.values(slot.grade).join(',') : ''}`;
+  const cardKey = (slot: CreativesPackSlot) => `${songKey}|${lyricsOn()}|${pictureIds}|${slot.id}:${slot.grade ? Object.values(slot.grade).join(',') : ''}:${slot.technique?.id ?? ''}`;
   const cardKeys = cards.map(card => cardKey(card.slot)).join('\n');
   // The library pictures on the cards in view, so the next creatives start with ones this person has not seen.
   const shownIds = pack.flatMap(slot => slot.reelIds ?? (slot.libraryId ? [slot.libraryId] : [])).filter(id => library?.some(item => item.id === id)).join(',');
