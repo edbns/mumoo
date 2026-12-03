@@ -24,7 +24,7 @@ export const BOARD_TECHNIQUES: Readonly<Record<string, { techniques: readonly Te
   'rave-warehouse': { techniques: ['flash', 'punch', 'shake', 'tape', 'pulse', 'velocity', 'trails', 'glitch'], strength: 1 },
   'sunset-coast': { techniques: ['glow', 'film', 'zoomout', 'velocity', 'punch'], strength: 0.6 },
   'street-concrete': { techniques: ['velocity', 'punch', 'whip', 'shake', 'flash', 'pulse', 'trails', 'glitch'], strength: 1 },
-  'block-party': { techniques: ['punch', 'whip', 'velocity', 'flash', 'shake'], strength: 1 },
+  'block-party': { techniques: ['punch', 'whip', 'velocity', 'flash', 'shake', 'glitch'], strength: 1 },
   'luxury-flex': { techniques: ['velocity', 'whip', 'glow', 'zoomout', 'trails'], strength: 0.8 },
   'night-neon': { techniques: ['tape', 'film', 'glow', 'trails'], strength: 0.7 },
   'intimate-velvet': { techniques: ['glow', 'film', 'zoomout'], strength: 0.6 },
