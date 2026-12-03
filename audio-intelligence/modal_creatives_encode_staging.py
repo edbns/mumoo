@@ -99,7 +99,7 @@ PRESETS = {
     "super8": {"porch", "road", "dust"},
 }
 # Camera techniques over an edit preset (creative/src/camera-techniques.ts; a test keeps these in step).
-TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake", "glow", "film", "tape", "stretch", "trails"}
+TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake", "glow", "film", "tape", "trails", "glitch"}
 RISO_INK_SETS = {"pink-blue", "orange-teal", "violet-coral", "red-green"}
 # Pulse's colour sets (creative/src/pack-pulise.ts).
 PULISE_SETS = {"red", "green"}

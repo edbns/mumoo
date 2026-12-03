@@ -75,15 +75,23 @@ uniform float uEdgeBlur;
 uniform float uFlR;
 uniform float uFlG;
 uniform float uFlB;
-uniform float uStretch;
-uniform float uStretchAt;
-uniform float uStretchSide;
 uniform float uTrails;
+uniform float uGlitch;
+uniform float uGlitchK;
+uniform float uGlitchAt;
 
 vec2 frameMax() { return uOutputFrame.zw * uInputSize.zw; }
 vec2 mirrored(vec2 n) { return 1.0 - abs(1.0 - mod(n, 2.0)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 pick(vec2 n) { return texture(uTexture, mirrored(n) * frameMax()).rgb; }
+bool glitchIs(float kind) { return abs(uGlitch - kind) < 0.5; }
+/** A thermal camera's colours, from cold to hot. */
+vec3 thermal(float l) {
+  vec3 c = mix(vec3(0.03, 0.02, 0.25), vec3(0.45, 0.05, 0.65), smoothstep(0.0, 0.35, l));
+  c = mix(c, vec3(0.1, 0.8, 0.9), smoothstep(0.35, 0.6, l));
+  c = mix(c, vec3(1.0, 0.9, 0.2), smoothstep(0.6, 0.85, l));
+  return mix(c, vec3(1.0), smoothstep(0.85, 1.0, l));
+}
 
 /** Where the camera looks for a point of the frame: the wide lens bends the edges, then the camera turns, closes in and moves. */
 vec2 camera(vec2 n) {
@@ -107,9 +115,15 @@ void main(void) {
   float band = (1.0 - smoothstep(0.0, 0.035, abs(n.y - fract(uTime * 0.09 + uSeed * 0.37)))) * uTracking;
   float tear = uTear * (1.0 - smoothstep(0.0, 0.07, abs(n.y - fract(uSeed * 0.71 + frame * 0.137))));
   float dx = (hash(vec2(floor(n.y * 270.0), frame)) - 0.5) * 0.03 * (band + tear) + sin(n.y * 90.0 + uTime * 5.0) * 0.0005 * uTracking;
-  // A pixel stretch: past its line, every pixel of a row is the one on the line.
   vec2 m = n;
-  if (uStretch > 0.0 && (n.x - uStretchAt) * uStretchSide > 0.0) m.x = uStretchAt;
+  if (glitchIs(5.0)) {
+    // A tear: bands of blocks thrown sideways, as a broken video stream does.
+    vec2 block = floor(n * vec2(4.0, 26.0));
+    if (hash(block + uGlitchAt * 91.0) > 0.5) m.x += (hash(block.yx + uGlitchAt * 37.0) - 0.5) * 0.32 * uGlitchK;
+  } else if (glitchIs(6.0)) {
+    // The picture four times over, in a grid of two by two.
+    m = fract(m * 2.0);
+  }
   vec2 s = camera(m) + vec2(dx, 0.0);
 
   vec3 c;
@@ -143,6 +157,12 @@ void main(void) {
     vec2 o = vec2(uChroma / 1080.0, 0.0);
     c.r = mix(c.r, pick(s + o).r, 0.85);
     c.b = mix(c.b, pick(s - o).b, 0.85);
+  }
+  if (glitchIs(3.0)) {
+    // The colours thrown far apart sideways.
+    vec2 o = vec2(0.03 * uGlitchK, 0.0);
+    c.r = pick(s + o).r;
+    c.b = pick(s - o).b;
   }
   if (uPulse > 0.0) {
     // Colours split outward from the middle, most at the edges, as a lens does.
@@ -195,6 +215,15 @@ void main(void) {
     float under = dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114));
     c = c * 0.8 + fire * 1.25 * (1.0 - 0.75 * under);
   }
+  if (glitchIs(1.0)) {
+    c = mix(c, 1.0 - clamp(c, 0.0, 1.0), uGlitchK);
+  } else if (glitchIs(2.0)) {
+    c = mix(c, thermal(dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114))), uGlitchK);
+  } else if (glitchIs(4.0)) {
+    // The scanner: the picture negative above its line, and the line itself burning orange.
+    if (n.y < uGlitchAt) c = mix(c, 1.0 - clamp(c, 0.0, 1.0), uGlitchK);
+    c += vec3(1.0, 0.45, 0.1) * exp(-abs(n.y - uGlitchAt) * 260.0) * 1.4 * uGlitchK;
+  }
 
   if (uLeak > 0.0) {
     vec2 q = (n - vec2(uLeakX, 0.38)) * vec2(1.0, 0.55);
@@ -231,7 +260,7 @@ const NAMES = [
   'uExposure', 'uContrast', 'uSaturation', 'uLift', 'uCrush', 'uShR', 'uShG', 'uShB', 'uHiR', 'uHiG', 'uHiB', 'uMono',
   'uHalation', 'uHaR', 'uHaG', 'uHaB', 'uGrain', 'uGrainSize', 'uChroma', 'uTracking', 'uScan', 'uSoften', 'uSharpen',
   'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
-  'uStretch', 'uStretchAt', 'uStretchSide', 'uTrails',
+  'uTrails', 'uGlitch', 'uGlitchK', 'uGlitchAt',
 ] as const;
 
 /** The REC display's face: a pixel face of the catalogue, loaded with the card's own (pack-renderer.ts). */
@@ -301,7 +330,7 @@ export function createPresetPass(resolution = 1): PresetPass {
         uSoften: look.soften, uSharpen: look.sharpen, uVignette: look.vignette,
         uFlash: frame.flash, uLeak: frame.leak, uLeakX: frame.leakX, uTear: frame.tear, uPulse: frame.pulse, uGate: look.gate,
         uEdgeBlur: look.edgeBlur, uFlR: frame.flashTint[0], uFlG: frame.flashTint[1], uFlB: frame.flashTint[2],
-        uStretch: frame.stretch, uStretchAt: frame.stretchAt, uStretchSide: frame.stretchSide, uTrails: frame.trails,
+        uTrails: frame.trails, uGlitch: frame.glitch, uGlitchK: frame.glitchK, uGlitchAt: frame.glitchAt,
       });
       sprite.texture = picture;
       sprite.width = target.width;

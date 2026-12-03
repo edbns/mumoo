@@ -93,14 +93,16 @@ test('each technique moves the picture on its moment, and leaves the rest of the
   assert.ok(frame(BARS[2] + 450, 'film').leak > 0.5, 'a leak every other bar');
   const tape = frame(BARS[1] + 10, 'tape');
   assert.ok(tape.look.scan > 0 && tape.look.chroma > 0 && tape.tear === 1, 'tape');
-  const stretch = frame(3000, 'stretch');
-  assert.ok(stretch.stretch === 1 && Math.abs(stretch.stretchAt - 0.5) > 0.05 && Math.abs(stretch.stretchSide) === 1, 'a pixel stretch off the middle');
-  const lines = new Set(CUTS.map(cut => frame(cut + 30, 'stretch').stretchAt.toFixed(3)));
-  assert.ok(lines.size > 1, 'each piece of the edit draws its line in a place of its own');
+  const kinds = new Set(MUSIC.heavyMs.map(at => frame(at + 20, 'glitch').glitch).filter(Boolean));
+  assert.ok(kinds.size >= 2, `glitches of more than one kind on the heavy hits: ${[...kinds]}`);
+  const scan = [frame(BARS[1] + 100, 'glitch'), frame(BARS[1] + 400, 'glitch')].filter(f => f.glitch === tech.GLITCH.scan);
+  if (scan.length === 2) assert.ok(scan[1].glitchAt > scan[0].glitchAt, 'the scanner line sweeps down');
+  const soft = tech.withTechnique(motion.presetFrame('kodak', 'portra-drift', moment(BARS[1] + 20, 0.1)), { id: 'glitch', strength: 1 }, moment(BARS[1] + 20, 0.1));
+  assert.equal(soft.glitch, 0, 'no glitch while the music is soft');
+  assert.equal(frame(3000, null).glitch, 0);
   assert.ok(frame(kick, 'trails').trails > frame(kick + 400, 'trails').trails + 0.05, 'the trails fly out on the kick');
   assert.ok(frame(kick + 400, 'trails').trails > 0, 'and always burn a little');
   const plain = frame(3000, null);
-  assert.equal(plain.stretch, 0);
   assert.equal(plain.trails, 0);
   assert.deepEqual(frame(3000, 'velocity'), plain, 'the speed ramp is in the cut, not the frame');
   assert.equal(frame(3000, 'glow').look.contrast, plain.look.contrast, 'the preset keeps its colour');
@@ -130,6 +132,19 @@ test('a flash never strobes faster than three a second', () => {
     was = on;
   }
   assert.ok(starts <= 10, `${starts} flashes in 3 s`);
+});
+
+test('a glitch never starts faster than three a second, however fast the bass', () => {
+  const music = { ...MUSIC, heavyMs: Array.from({ length: 60 }, (_, i) => i * 100), downbeatsMs: [] };
+  let starts = 0;
+  let was = 0;
+  for (let ms = 0; ms < 3000; ms += 10) {
+    const at = { ...moment(ms), music };
+    const now = tech.withTechnique(motion.presetFrame('kodak', 'portra-drift', at), { id: 'glitch', strength: 1 }, at).glitch;
+    if (now && !was) starts += 1;
+    was = now;
+  }
+  assert.ok(starts <= 10, `${starts} glitches in 3 s`);
 });
 
 const worker = fileURLToPath(new URL('../../audio-intelligence/modal_creatives_encode_staging.py', import.meta.url));
