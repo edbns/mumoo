@@ -349,7 +349,7 @@ export async function createPackRenderer(
           if (!(style === 'treatment' || style === 'riso' || (style === 'filter' && !current.effectId && !current.plateId))) throw new Error('An edit preset goes over Directed, a treatment, a live look or Riso.');
         }
         if (current.technique && (!preset || !isCardTechnique(current.technique))) throw new Error('A camera technique needs a known technique over an edit preset.');
-        if (current.reelOpener !== undefined && !(reel && Number.isInteger(current.reelOpener) && current.reel?.[current.reelOpener]?.kind === 'clip')) throw new Error('A Wild Card opens on one clip of its reel.');
+        if (current.reelOpener !== undefined && !(Number.isInteger(current.reelOpener) && current.reel?.[current.reelOpener]?.kind === 'clip')) throw new Error('A Wild Card opens on one clip of its reel.');
         if (current.plainLook && !preset) throw new Error('A plain look goes over an edit preset.');
         const presetLook = cutOnly(current) ? null : preset;
         const presetCut = presetCutOf(current);

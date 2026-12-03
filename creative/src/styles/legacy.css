@@ -56,14 +56,42 @@ output { min-width: 58px; font-variant-numeric: tabular-nums; }
 .creatives-pack-card.pending { cursor: default; }
 .creatives-pack-card.pending canvas { opacity: 0; }
 .creatives-pack-card.pending .creatives-pack-play { display: none; }
-/* A Wild Card stays face down, over its preview and its buttons, until it is revealed. */
-.creatives-pack-wild {
-  position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  padding: 16px; text-align: center; color: #fff;
-  background: radial-gradient(120% 80% at 50% 0%, #a855f7cc, transparent 60%), radial-gradient(120% 80% at 50% 100%, #f59e0bb3, transparent 60%), #0b0b10;
+/* A Wild Card stays face down, over its preview and its buttons, until it is revealed: dark film stock with grain and scanlines. */
+.wild-cover {
+  position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 16px; overflow: hidden; border-radius: inherit; color: #fff; text-align: center;
+  background: #141416; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
-.creatives-pack-wild strong { font-size: 18px; letter-spacing: -.02em; }
-.creatives-pack-wild span { font-size: 13px; opacity: .75; margin-bottom: 8px; }
+.creatives-pack-card:hover .wild-cover { box-shadow: inset 0 0 0 1px rgba(34, 197, 94, .55), inset 0 0 24px rgba(34, 197, 94, .12); }
+.wild-cover::before {
+  content: ''; position: absolute; inset: -50%; pointer-events: none; opacity: .14;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: wild-grain .5s steps(4) infinite;
+}
+.wild-cover::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .035) 0 1px, transparent 1px 3px);
+}
+@keyframes wild-grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-6%, 4%); } 50% { transform: translate(5%, -5%); } 75% { transform: translate(-3%, -7%); } 100% { transform: translate(0, 0); } }
+@media (prefers-reduced-motion: reduce) { .wild-cover::before { animation: none; } }
+.wild-cover > * { position: relative; z-index: 1; }
+.wild-timecode {
+  position: absolute; top: 12px; left: 12px; padding: 3px 7px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .14);
+  font: 600 11px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .08em; color: rgba(255, 255, 255, .75);
+}
+.wild-mark { font: 600 56px/1 'JetBrains Mono', ui-monospace, monospace; color: #fff; }
+.wild-title { font: 600 12px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: .18em; text-transform: uppercase; color: rgba(255, 255, 255, .7); margin-bottom: 6px; }
+.wild-reveal {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .08); color: #fff; font-size: 14px; font-weight: 600;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+.wild-reveal:hover:not(:disabled), .wild-reveal:focus-visible { background: #22c55e; border-color: #22c55e; color: #052e14; }
+.wild-reveal:disabled { opacity: .5; cursor: default; }
+.wild-dot { width: 7px; height: 7px; border-radius: 999px; background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+.wild-reveal:hover:not(:disabled) .wild-dot, .wild-reveal:focus-visible .wild-dot { background: #052e14; box-shadow: none; }
 .creatives-pack-play svg { fill: currentColor; }
 .creatives-pack-play .spinner { background: conic-gradient(from 0deg, transparent 10%, #fff); }
 .creatives-pack-play {

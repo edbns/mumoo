@@ -10,7 +10,8 @@ import { launchToTray } from './cart-panel';
 import { NO_GRAPHICS, RELOAD, quietError } from './friendly-error';
 import { reportProblem } from './report-problem';
 import { checkGraphics, dismissTrouble, troubleMessage, useBrowserTrouble, watchPlayback } from './browser-trouble';
-import { AlertTriangleIcon, PauseIcon, PlayIcon, SparklesIcon } from '@/components/icons';
+import { AlertTriangleIcon, PauseIcon, PlayIcon } from '@/components/icons';
+import '@fontsource/jetbrains-mono/latin-600.css';
 import { Button } from '@/components/ui/button';
 import { PictureUpload, UploadProgress } from './picture-upload';
 import type { Upload } from './uploads';
@@ -815,11 +816,15 @@ export function CreativesPackStudio({
                 aria-busy={isStarting}
                 onClick={() => void togglePlay(item.id)}
               >{isStarting ? <span className="spinner" aria-hidden="true" /> : isPlaying ? <PauseIcon aria-hidden="true" className="size-5" /> : <PlayIcon aria-hidden="true" className="size-5" />}</button>
-              {hidden && <div className="creatives-pack-wild">
-                <SparklesIcon aria-hidden="true" className="size-7" />
-                <strong>Wild Card</strong>
-                <span>A surprise edit</span>
-                <Button size="sm" disabled={!ready} onClick={() => setRevealed(current => new Set([...current, item.id]))}>Reveal</Button>
+              {/* Reveal is the card's play: it turns the card over and starts it, so no second press is needed. */}
+              {hidden && <div className="wild-cover">
+                <span className="wild-timecode" aria-hidden="true">00:02</span>
+                <span className="wild-mark" aria-hidden="true">?</span>
+                <strong className="wild-title">Wild Card</strong>
+                <button type="button" className="wild-reveal" disabled={!ready || !fontReady} onClick={() => {
+                  setRevealed(current => new Set([...current, item.id]));
+                  void togglePlay(item.id);
+                }}><span className="wild-dot" aria-hidden="true" />Reveal</button>
               </div>}
             </div>
             <div className="creatives-pack-caption">
