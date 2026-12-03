@@ -6,8 +6,9 @@ import { GENRES } from '../genres';
 import { BOARDS, BOARD_MIN } from '../boards';
 import { ANGLES, ANGLE_NAMES, SUBJECTS, SUBJECT_NAMES } from '../subjects';
 import { themesFor } from '../genre-guide';
+import { PhoneUpload } from '../phone-upload';
 import {
-  AlreadyInLibrary, changeItem, deleteItem, deleteTag, loadLibrary, uploadFile,
+  AlreadyInLibrary, changeItem, deleteItem, deleteTag, libraryPhone, loadLibrary, uploadFile,
   type Change, type Library, type LibraryItem, type LibraryStatus, type TagCount,
 } from './api';
 
@@ -154,6 +155,8 @@ function Uploader({ onAdded }: { onAdded: (item: LibraryItem) => void }) {
         <p className="m-0 text-sm">Drop photos, videos or GIFs here</p>
         <p className="m-0 text-xs text-muted-foreground">Photos (made into small JPEGs), GIF (25 MB), MP4, MOV, WebM (150 MB). Videos and GIFs take a minute to prepare.</p>
         <Button variant="secondary" size="sm" disabled={!rights || busy} onClick={() => input.current?.click()}>Choose files</Button>
+        {/* From the phone: the files come back here and go in like dropped ones, with the box ticked and the board chosen above. */}
+        <PhoneUpload kind="library" call={libraryPhone} disabled={!rights || busy} onFiles={files => void send(files)} />
         <input ref={input} type="file" accept={ACCEPT} multiple hidden aria-label="Files to add"
           onChange={event => { void send([...(event.target.files ?? [])]); event.target.value = ''; }} />
         {!rights && <p className="m-0 text-xs text-muted-foreground">Tick the box first.</p>}

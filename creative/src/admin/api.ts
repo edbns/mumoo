@@ -120,6 +120,12 @@ export async function adminFetch<T>(path: string, init: RequestInit = {}): Promi
   return body as T;
 }
 
+/** The phone transfer for the library (`/api/admin/library-phone`), as the signed-in admin; the panel reads the answers itself. */
+export async function libraryPhone(query: string, init: RequestInit = {}): Promise<Response> {
+  const token = await sessionToken();
+  return fetch(`/api/admin/library-phone${query}`, { ...init, headers: { ...init.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+}
+
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const id = (value: string) => `id=${encodeURIComponent(value)}`;
 

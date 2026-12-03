@@ -27,7 +27,7 @@ export default async function phoneHandoff(request) {
     const handoff = handoffFromToken(token, key);
     if (!handoff) return reply(410, { error: 'This link expired. Make a new QR code on your computer.' });
     if (!acceptableFiles(handoff.kind, files)) {
-      return reply(415, { error: handoff.kind === 'song' ? 'Choose one song or video under 200 MB.' : `Choose up to ${MAX_HANDOFF_FILES.picture} JPEG, PNG or WebP photos, MP4, MOV or WebM videos, or GIFs.` });
+      return reply(415, { error: handoff.kind === 'song' ? 'Choose one song or video under 200 MB.' : `Choose up to ${MAX_HANDOFF_FILES[handoff.kind]} JPEG, PNG or WebP photos, MP4, MOV or WebM videos, or GIFs.` });
     }
     return reply(200, await phoneUploadUrls(handoff.id, handoff.expiry, files.length));
   }
@@ -36,7 +36,8 @@ export default async function phoneHandoff(request) {
   try {
     if (request.method === 'POST') {
       const kind = params.get('kind') ?? 'song';
-      if (!HANDOFF_KINDS.includes(kind)) return reply(400, { error: 'Say what the phone sends.' });
+      // Files for the library are asked for by the admin only (`admin-library-phone.mjs`).
+      if (!HANDOFF_KINDS.includes(kind) || kind === 'library') return reply(400, { error: 'Say what the phone sends.' });
       const { id, expiry, token } = newHandoff(key, kind);
       return reply(201, { id, phoneUrl: `${site.origin}/phone#${token}`, expiresAt: expiry * 1000 });
     }

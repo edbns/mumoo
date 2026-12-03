@@ -3,8 +3,8 @@ import { deleteObject, objectSize, signedDownload, signedUpload } from './storag
 
 /**
  * A file sent from a phone to the computer it was asked from (the site does not work on phones, but people keep their
- * music, photos and videos on them). `kind` is what the computer wants: the `song` of the song step, or the creatives'
- * own `picture` (a photo, video or GIF).
+ * music, photos and videos on them). `kind` is what the computer wants: the `song` of the song step, the creatives'
+ * own `picture` (a photo, video or GIF), or files for the admin's `library` (asked for by the admin only, `admin-library-phone.mjs`).
  *
  *   computer  asks for a handoff: an id and a phone link (shown as a QR code) that only that id can use, for 15 minutes
  *   phone     opens the link, picks the file (a song) or files (up to ten pictures), sends them straight to private
@@ -17,14 +17,16 @@ import { deleteObject, objectSize, signedDownload, signedUpload } from './storag
  */
 export const HANDOFF_SECONDS = 15 * 60;
 export const MAX_HANDOFF_BYTES = 200 * 1024 * 1024;
-export const HANDOFF_KINDS = ['song', 'picture'];
-/** How many files one handoff carries: the song step takes one song; the creatives take as many pictures as the shelf keeps. */
-export const MAX_HANDOFF_FILES = { song: 1, picture: 10 };
+export const HANDOFF_KINDS = ['song', 'picture', 'library'];
+/** How many files one handoff carries: the song step takes one song; the creatives take as many pictures as the shelf keeps; the library a batch. */
+export const MAX_HANDOFF_FILES = { song: 1, picture: 10, library: 30 };
+const MOST_FILES = Math.max(...Object.values(MAX_HANDOFF_FILES));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** What the computer will go on to accept for each kind; it checks the exact limits again itself. */
 const TYPES = {
   song: /^(audio|video)\/[\w.+-]+$/,
   picture: /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/,
+  library: /^(image\/(jpeg|png|webp|gif)|video\/(mp4|quicktime|webm))$/,
 };
 
 export const handoffKey = (id, n) => `handoffs/${id}/${n}`;
@@ -74,7 +76,7 @@ export async function phoneUploadUrls(id, expiry, count, now = Math.floor(Date.n
  */
 export async function arrived(id) {
   if ((await objectSize(doneKey(id))) === null) return null;
-  const sizes = await Promise.all(Array.from({ length: MAX_HANDOFF_FILES.picture }, (_, n) => objectSize(handoffKey(id, n))));
+  const sizes = await Promise.all(Array.from({ length: MOST_FILES }, (_, n) => objectSize(handoffKey(id, n))));
   const files = [];
   for (const [n, bytes] of sizes.entries()) {
     if (bytes === null) continue;
@@ -85,6 +87,6 @@ export async function arrived(id) {
 }
 
 export const removeHandoff = (id) => Promise.all([
-  ...Array.from({ length: MAX_HANDOFF_FILES.picture }, (_, n) => deleteObject(handoffKey(id, n))),
+  ...Array.from({ length: MOST_FILES }, (_, n) => deleteObject(handoffKey(id, n))),
   deleteObject(doneKey(id)),
 ]);

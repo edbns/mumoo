@@ -13,9 +13,10 @@ import { MIN_SONG_MS } from '../composition';
  * (up to ten of their own photos, videos or GIFs). It sends them straight to private storage; the computer that showed the code
  * picks it up. The link (in the #fragment) is the only key: no sign-in on the phone.
  */
-const TOKEN = /^[0-9a-f-]{36}\.\d{10}\.(song|picture)\.[a-f0-9]{64}$/;
-/** As many as the creatives keep of a person's own pictures. */
+const TOKEN = /^[0-9a-f-]{36}\.\d{10}\.(song|picture|library)\.[a-f0-9]{64}$/;
+/** As many as the creatives keep of a person's own pictures; the admin sends the library a batch. */
 const MAX_PICTURES = 10;
+const MAX_LIBRARY = 30;
 
 /** `video/*` and `image/*` make phones offer the photo library, where saved TikToks, screen recordings and photos are. */
 const KINDS = {
@@ -31,7 +32,14 @@ const KINDS = {
     button: 'Choose photos or videos',
     accept: 'image/jpeg,image/png,image/webp,image/gif,image/*,video/mp4,video/quicktime,video/webm,video/*',
   },
+  library: {
+    title: 'Send to the library',
+    text: `Pick up to ${MAX_LIBRARY} photos, videos or GIFs. They are added on the admin page, with the mood board chosen there.`,
+    button: 'Choose photos or videos',
+    accept: 'image/jpeg,image/png,image/webp,image/gif,image/*,video/mp4,video/quicktime,video/webm,video/*',
+  },
 } as const;
+type Kind = keyof typeof KINDS;
 
 type State = { step: 'choose' } | { step: 'sending'; percent: number; count: number }
   | { step: 'sent'; count: number; skipped: string[] } | { step: 'failed'; error: string };
@@ -67,7 +75,7 @@ function seconds(file: File, url: string): Promise<number | null> {
 }
 
 /** Why the computer would refuse this file, in words; empty when it is fine. */
-async function problemWith(kind: 'song' | 'picture', file: File, url: string): Promise<string> {
+async function problemWith(kind: Kind, file: File, url: string): Promise<string> {
   const length = await seconds(file, url);
   if (kind === 'song') {
     if (file.size > MAX_SONG_BYTES) return 'This file is bigger than 200 MB. Pick a shorter one.';
@@ -78,7 +86,7 @@ async function problemWith(kind: 'song' | 'picture', file: File, url: string): P
   const limit = PICTURE_LIMITS[file.type];
   if (!limit) return 'Use a JPEG, PNG or WebP photo, an MP4, MOV or WebM video, or a GIF.';
   if (file.size > limit.bytes) return `This ${limit.label} is bigger than ${Math.round(limit.bytes / MB)} MB.`;
-  if (limit.label === 'video' && length !== null && length > MAX_VIDEO_SECONDS) return `Videos can be up to ${MAX_VIDEO_SECONDS} seconds. This one is ${Math.round(length)}.`;
+  if (kind === 'picture' && limit.label === 'video' && length !== null && length > MAX_VIDEO_SECONDS) return `Videos can be up to ${MAX_VIDEO_SECONDS} seconds. This one is ${Math.round(length)}.`;
   return '';
 }
 
@@ -97,7 +105,9 @@ function put(url: string, file: Blob, onProgress: (percent: number) => void) {
 
 function Phone() {
   const token = location.hash.slice(1);
-  const kindName: 'song' | 'picture' = token.split('.')[2] === 'picture' ? 'picture' : 'song';
+  const named = token.split('.')[2];
+  const kindName: Kind = named === 'picture' || named === 'library' ? named : 'song';
+  const most = kindName === 'song' ? 1 : kindName === 'library' ? MAX_LIBRARY : MAX_PICTURES;
   const kind = KINDS[kindName];
   const expired = () => Number(token.split('.')[1]) * 1000 < Date.now();
   const [state, setState] = useState<State>(() => !TOKEN.test(token)
@@ -110,7 +120,7 @@ function Phone() {
    * exactly one file (a refused one says why); of several pictures the good ones go, and the rest are named once they are sent.
    */
   async function pick(list: FileList | null) {
-    const files = [...(list ?? [])].slice(0, kindName === 'song' ? 1 : MAX_PICTURES);
+    const files = [...(list ?? [])].slice(0, most);
     const dropped = (list?.length ?? 0) - files.length;
     if (input.current) input.current.value = '';
     if (!files.length) return;
@@ -122,7 +132,7 @@ function Phone() {
     const good = checked.filter(item => !item.problem).map(item => item.file);
     if (!good.length) return setState({ step: 'failed', error: checked[0].problem });
     const skipped = checked.filter(item => item.problem).map(item => `${item.file.name}: ${item.problem}`);
-    if (dropped > 0 && kindName === 'picture') skipped.push(`Only the first ${MAX_PICTURES} get sent.`);
+    if (dropped > 0 && kindName !== 'song') skipped.push(`Only the first ${most} get sent.`);
     await send(good, skipped);
   }
 
@@ -156,7 +166,7 @@ function Phone() {
       <p className="m-0 text-muted-foreground">{kind.text}</p>
       <Button className="h-12 w-full text-base" onClick={() => input.current?.click()}>{kind.button}</Button>
     </>}
-    <input ref={input} type="file" accept={kind.accept} multiple={kindName === 'picture'} hidden aria-label={kind.button} onChange={event => void pick(event.target.files)} />
+    <input ref={input} type="file" accept={kind.accept} multiple={kindName !== 'song'} hidden aria-label={kind.button} onChange={event => void pick(event.target.files)} />
     {state.step === 'sending' && <>
       <ProgressiveFluxLoader value={state.percent} phases={SEND_PHASES} className="gap-5 [--flux-from:var(--primary)] [--flux-to:var(--foreground)]"
         textClassName="text-2xl font-semibold text-foreground" barClassName="h-3" />
