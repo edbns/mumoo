@@ -148,14 +148,21 @@ test('a glitch never starts faster than three a second, however fast the drums',
   assert.ok(starts <= 10, `${starts} glitches in 3 s`);
 });
 
-test('while the music is up every beat brings a glitch, never the one before', () => {
+test('while the music is up the glitch\'s pieces change many times a beat, thickest on it, and no layout comes twice running', () => {
   const beats = [...MUSIC.kicksMs, ...MUSIC.snaresMs].sort((a, b) => a - b).slice(1, 24);
-  const kinds = beats.map(at => frame(at + 20, 'glitch').glitch);
-  assert.ok(kinds.every(Boolean), `a glitch on every beat: ${kinds}`);
+  for (const at of beats) {
+    const on = frame(at + 20, 'glitch');
+    const later = frame(at + 400, 'glitch');
+    assert.ok(on.glitchK > 0 && on.glitchDense > later.glitchDense && later.glitchDense > 0, `beat at ${at}`);
+  }
+  const ticks = new Set(Array.from({ length: 100 }, (_, i) => frame(3000 + i * 10, 'glitch').glitchTick));
+  assert.ok(ticks.size >= 10, `${ticks.size} changes in a second`);
+  const layouts = beats.map(at => frame(at + 20, 'glitch').glitch);
   const scan = tech.GLITCH.scan;
-  kinds.forEach((kind, i) => { if (i && kind !== scan && kinds[i - 1] !== scan) assert.notEqual(kind, kinds[i - 1], `beat ${i}`); });
-  assert.ok(new Set(kinds).size >= 5, `several kinds: ${[...new Set(kinds)]}`);
-  for (const at of beats) assert.ok(frame(at + 400, 'glitch').glitch, 'held till the next beat');
+  layouts.forEach((kind, i) => { if (i && kind && kind !== scan && layouts[i - 1] !== scan) assert.notEqual(kind, layouts[i - 1], `beat ${i}`); });
+  assert.ok(new Set(layouts.filter(Boolean)).size >= 4, `several layouts: ${[...new Set(layouts)]}`);
+  const flash = beats.find(at => [tech.GLITCH.negative, tech.GLITCH.thermal].includes(frame(at + 20, 'glitch').glitch));
+  if (flash) assert.equal(frame(flash + 200, 'glitch').glitch, 0, 'a whole-frame flash holds only three frames');
 });
 
 const worker = fileURLToPath(new URL('../../audio-intelligence/modal_creatives_encode_staging.py', import.meta.url));

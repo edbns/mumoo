@@ -72,15 +72,17 @@ const ZOOM_MS = 260;
 const SHAKE_MS = 280;
 const LEAK_MS = 900;
 const TRAILS_MS = 200;
-/** A glitch that turns the whole frame over (negative, thermal) holds three frames; a tear a little longer; the rest the whole beat. */
+/** A layout that turns the whole frame over (negative, thermal) holds three frames; the others the whole beat. */
 const GLITCH_FLASH_MS = 100;
-const GLITCH_TEAR_MS = 160;
 const GLITCH_HOLD_MS = 600;
+/** The small pieces change about twelve times a second, and thin out from the beat over this long. */
+const GLITCH_TICK_MS = 1000 / 12;
+const GLITCH_FADE_MS = 260;
 const SCAN_MS = 500;
-/** The glitches pack-preset.ts draws, by number. */
-export const GLITCH = { negative: 1, thermal: 2, split: 3, scan: 4, tear: 5, grid: 6, inset: 7, halves: 8 } as const;
-/** What each beat may be: the held ones (the grid, a picture in the picture, halves in two colours) as often as the flashes. */
-const GLITCH_BEATS = [GLITCH.grid, GLITCH.inset, GLITCH.halves, GLITCH.tear, GLITCH.negative, GLITCH.thermal, GLITCH.split, GLITCH.grid, GLITCH.inset, GLITCH.halves];
+/** The glitch's layouts over the whole frame, as pack-preset.ts draws them, by number. */
+export const GLITCH = { negative: 1, thermal: 2, split: 3, scan: 4, grid: 6, halves: 8, columns: 9 } as const;
+/** What each beat's layout may be; some beats have none, only the small pieces. */
+const GLITCH_BEATS = [0, GLITCH.grid, GLITCH.halves, GLITCH.columns, GLITCH.negative, GLITCH.split, 0, GLITCH.thermal, GLITCH.halves, GLITCH.columns];
 
 /** The preset's frame with the card's technique laid over it. The speed ramp is in the cut (`pack-renderer.ts`), not the frame. */
 export function withTechnique(frame: PresetFrame, technique: CardTechnique | undefined, moment: PresetMoment): PresetFrame {
@@ -148,27 +150,30 @@ export function withTechnique(frame: PresetFrame, technique: CardTechnique | und
       break;
     }
     case 'glitch': {
-      // Colours always apart. While the music is up every beat (the kicks and snares, at most three a second) brings a glitch of its
-      // own, never the one before: a grid, a picture in the picture, the frame in two colours, a tear, a negative or thermal flash.
-      // After a flash or a tear the colours stay thrown apart till the next beat. Every other bar a scanner line sweeps down.
+      // Two layers on the drums (the kicks and snares) while the music is up. Small pieces (thin coloured lines, a thick orange bar, a
+      // narrow negative box, three windows along the top, a cyan ghost, a tear) are drawn anew twelve times a second, thickest just
+      // after each beat. Each beat (at most three a second, so the whole frame never strobes faster) may also lay a layout over the
+      // whole frame, never the one before: the 2x2 grid, halves, three colour columns, the colours thrown apart, or a negative or
+      // thermal flash of three frames. Every other bar a scanner line sweeps down.
       out.look.chroma = Math.max(out.look.chroma, 2 * s);
       if (energy < 0.3) break;
       const beats = spaced([...(music?.kicksMs ?? []), ...(music?.snaresMs ?? [])].sort((a, b) => a - b), PULSE_GAP_MS);
       const beat = hit(beats, GLITCH_HOLD_MS);
       const kindAt = (index: number): number => {
         const kind = GLITCH_BEATS[Math.floor(chance(seed, 60 + index) * GLITCH_BEATS.length)];
-        return index > 0 && kind === kindAt(index - 1) ? GLITCH_BEATS[(GLITCH_BEATS.indexOf(kind) + 1) % GLITCH_BEATS.length] : kind;
+        return index > 0 && kind && kind === kindAt(index - 1) ? GLITCH_BEATS[(GLITCH_BEATS.indexOf(kind) + 1) % GLITCH_BEATS.length] : kind;
       };
       if (beat) {
-        let kind: number = kindAt(beat.index);
-        const short = kind === GLITCH.negative || kind === GLITCH.thermal ? GLITCH_FLASH_MS : kind === GLITCH.tear ? GLITCH_TEAR_MS : 0;
-        if (short && beat.since >= short) kind = GLITCH.split;
-        out.glitch = kind;
-        out.glitchK = kind === GLITCH.split && short ? s * Math.max(0.35, 1 - (beat.since - short) / 300) : s;
-        out.glitchAt = kind === GLITCH.tear ? chance(seed, 200 + beat.index * 7 + Math.floor(beat.since / FLASH_MS)) : chance(seed, 300 + beat.index);
+        const kind = kindAt(beat.index);
+        const flash = kind === GLITCH.negative || kind === GLITCH.thermal;
+        out.glitch = flash && beat.since >= GLITCH_FLASH_MS ? 0 : kind;
+        out.glitchK = s;
+        out.glitchAt = chance(seed, 300 + beat.index);
+        out.glitchTick = beat.index * 16 + Math.floor(beat.since / GLITCH_TICK_MS);
+        out.glitchDense = s * (0.35 + 0.65 * Math.exp(-beat.since / GLITCH_FADE_MS));
       }
       const bar = hit((music?.downbeatsMs ?? []).filter((_, index) => index % 2 === 1), SCAN_MS);
-      if (bar && (!out.glitch || out.glitch === GLITCH.split)) {
+      if (bar && !out.glitch) {
         out.glitch = GLITCH.scan;
         out.glitchK = s;
         out.glitchAt = bar.since / SCAN_MS;

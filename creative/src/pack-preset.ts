@@ -79,12 +79,18 @@ uniform float uTrails;
 uniform float uGlitch;
 uniform float uGlitchK;
 uniform float uGlitchAt;
+uniform float uGlitchTick;
+uniform float uGlitchDense;
 
 vec2 frameMax() { return uOutputFrame.zw * uInputSize.zw; }
 vec2 mirrored(vec2 n) { return 1.0 - abs(1.0 - mod(n, 2.0)); }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 pick(vec2 n) { return texture(uTexture, mirrored(n) * frameMax()).rgb; }
 bool glitchIs(float kind) { return abs(uGlitch - kind) < 0.5; }
+/** The glitch's own number k at this tick, in 0..1. */
+float gh(float k) { return hash(vec2(uGlitchTick * 0.731 + k * 13.17, k * 7.31 + uGlitchTick * 0.137)); }
+/** Whether the glitch's piece k is on at this tick: more often the denser the glitch is now. */
+bool piece(float k, float often) { return uGlitchK > 0.0 && gh(k) < uGlitchDense * often; }
 /** A thermal camera's colours, from cold to hot. */
 vec3 thermal(float l) {
   vec3 c = mix(vec3(0.03, 0.02, 0.25), vec3(0.45, 0.05, 0.65), smoothstep(0.0, 0.35, l));
@@ -116,26 +122,33 @@ void main(void) {
   float tear = uTear * (1.0 - smoothstep(0.0, 0.07, abs(n.y - fract(uSeed * 0.71 + frame * 0.137))));
   float dx = (hash(vec2(floor(n.y * 270.0), frame)) - 0.5) * 0.03 * (band + tear) + sin(n.y * 90.0 + uTime * 5.0) * 0.0005 * uTracking;
   vec2 m = n;
-  if (glitchIs(5.0)) {
+  // The glitch's small pieces, each in or out at every tick (about twelve a second), more of them just after the beat.
+  if (glitchIs(6.0)) m = fract(m * 2.0);
+  float bar = 0.0;
+  if (piece(3.0, 0.5)) {
+    // A thick tracking bar: a band of the picture thrown sideways, burnt orange.
+    float y = 0.1 + 0.8 * gh(31.0);
+    if (abs(n.y - y) < 0.0175 + 0.02 * gh(32.0)) {
+      bar = 1.0;
+      m.x += (gh(33.0) - 0.5) * 0.12;
+    }
+  }
+  if (piece(6.0, 0.35)) {
     // A tear: bands of blocks thrown sideways, as a broken video stream does.
     vec2 block = floor(n * vec2(4.0, 26.0));
-    if (hash(block + uGlitchAt * 91.0) > 0.5) m.x += (hash(block.yx + uGlitchAt * 37.0) - 0.5) * 0.32 * uGlitchK;
-  } else if (glitchIs(6.0)) {
-    // The picture four times over, in a grid of two by two.
-    m = fract(m * 2.0);
+    if (hash(block + gh(61.0) * 91.0) > 0.55) m.x += (hash(block.yx + gh(62.0) * 37.0) - 0.5) * 0.3 * uGlitchK;
   }
-  // A picture in the picture: a window, left or right of the middle, of the middle of the frame closer up, in negative, framed in white.
-  float inset = 0.0;
-  float insetEdge = 0.0;
-  if (glitchIs(7.0)) {
-    vec2 lo = vec2(0.08 + 0.34 * step(0.5, uGlitchAt), 0.26 + 0.12 * fract(uGlitchAt * 7.0));
-    vec2 size = vec2(0.5, 0.28);
-    vec2 q = (n - lo) / size;
-    if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) {
-      inset = 1.0;
-      vec2 border = min(q, 1.0 - q) * size * vec2(1.0, uAspect);
-      insetEdge = 1.0 - step(0.006, min(border.x, border.y));
-      m = vec2(0.5, 0.42) + (q - 0.5) * size * 0.8;
+  float square = 0.0;
+  if (piece(2.0, 0.25)) {
+    // Three small square windows along the top, each of another part of the picture, edged in white.
+    vec2 cell = vec2(0.2, 0.2 / uAspect);
+    for (int i = 0; i < 3; i++) {
+      vec2 q = (n - vec2(0.1 + float(i) * 0.3, 0.05)) / cell;
+      if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) {
+        vec2 edge = min(q, 1.0 - q);
+        square = min(edge.x, edge.y) < 0.03 ? 2.0 : 1.0;
+        m = vec2(0.25 + 0.25 * float(i), 0.3 + 0.3 * gh(21.0 + float(i))) + (q - 0.5) * vec2(0.4, 0.4 / uAspect);
+      }
     }
   }
   vec2 s = camera(m) + vec2(dx, 0.0);
@@ -177,6 +190,12 @@ void main(void) {
     vec2 o = vec2((glitchIs(3.0) ? 0.03 : 0.012) * uGlitchK, 0.0);
     c.r = pick(s + o).r;
     c.b = pick(s - o).b;
+  }
+  float echo = 0.0;
+  if (piece(5.0, 0.45)) {
+    // A ghost of the picture beside itself, to one side, laid over it in cyan.
+    float side = gh(52.0) < 0.5 ? -1.0 : 1.0;
+    echo = smoothstep(0.25, 0.9, dot(pick(s + vec2(side * (0.03 + 0.04 * gh(51.0)), 0.0)), vec3(0.299, 0.587, 0.114)));
   }
   if (uPulse > 0.0) {
     // Colours split outward from the middle, most at the edges, as a lens does.
@@ -237,14 +256,39 @@ void main(void) {
     // The scanner: the picture negative above its line, and the line itself burning orange.
     if (n.y < uGlitchAt) c = mix(c, 1.0 - clamp(c, 0.0, 1.0), uGlitchK);
     c += vec3(1.0, 0.45, 0.1) * exp(-abs(n.y - uGlitchAt) * 260.0) * 1.4 * uGlitchK;
-  } else if (glitchIs(7.0) && inset > 0.0) {
-    c = mix(c, 1.0 - clamp(c, 0.0, 1.0), uGlitchK);
-    c = mix(c, vec3(1.0), insetEdge);
   } else if (glitchIs(8.0)) {
-    // The frame in two: thermal above a line, the picture as it is below, the line itself cyan.
-    float at = 0.35 + 0.3 * uGlitchAt;
-    if (n.y < at) c = mix(c, thermal(dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114))), uGlitchK);
-    c += vec3(0.2, 0.9, 1.0) * exp(-abs(n.y - at) * 400.0) * 1.2 * uGlitchK;
+    // The frame in two down a line: to one side a hard cyan, the other as it is.
+    float at = 0.3 + 0.3 * uGlitchAt;
+    if ((n.x - at) * (fract(uGlitchAt * 5.0) < 0.5 ? 1.0 : -1.0) > 0.0) {
+      float lum = dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114));
+      c = mix(c, vec3(0.1, 0.75, 1.0) * smoothstep(0.12, 0.75, lum) * 1.4 + vec3(0.0, 0.04, 0.12), uGlitchK);
+    }
+  } else if (glitchIs(9.0)) {
+    // Three columns: yellow, the picture as it is, green negative.
+    float lum = dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114));
+    if (n.x < 0.3) c = mix(c, vec3(1.0, 0.88, 0.2) * (0.2 + lum * 1.1), uGlitchK);
+    else if (n.x > 0.7) c = mix(c, (1.0 - clamp(c, 0.0, 1.0)) * vec3(0.45, 1.0, 0.55), uGlitchK);
+  }
+  if (uGlitchK > 0.0) {
+    c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - vec3(0.15, 0.6, 1.0) * echo * 0.75 * uGlitchK);
+    if (piece(1.0, 0.5)) {
+      // A narrow box of the picture in hard black-and-white negative.
+      vec2 lo = vec2(0.12 + 0.6 * gh(11.0), 0.15 + 0.3 * gh(13.0));
+      vec2 q = (n - lo) / vec2(0.12 + 0.12 * gh(12.0), 0.45);
+      if (all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0)))) {
+        c = vec3(1.0 - smoothstep(0.15, 0.85, dot(clamp(c, 0.0, 1.0), vec3(0.299, 0.587, 0.114))));
+      }
+    }
+    if (bar > 0.0) c = clamp(c, 0.0, 1.0) * vec3(1.0, 0.55, 0.2) * 1.3 + vec3(0.25, 0.07, 0.0);
+    if (square > 1.5) c = vec3(1.0);
+    for (int i = 0; i < 2; i++) {
+      // Thin lines across, broken into red, green and cyan.
+      float k = float(i);
+      if (!piece(4.0 + k * 0.5, 0.9) || abs(n.y - gh(41.0 + k)) > 0.0013) continue;
+      float segment = floor(n.x * 7.0 + gh(43.0 + k) * 7.0);
+      float which = mod(segment, 3.0);
+      if (hash(vec2(segment, uGlitchTick + k)) > 0.25) c = which < 1.0 ? vec3(1.0, 0.15, 0.2) : which < 2.0 ? vec3(0.2, 1.0, 0.4) : vec3(0.2, 0.9, 1.0);
+    }
   }
 
   if (uLeak > 0.0) {
@@ -282,7 +326,7 @@ const NAMES = [
   'uExposure', 'uContrast', 'uSaturation', 'uLift', 'uCrush', 'uShR', 'uShG', 'uShB', 'uHiR', 'uHiG', 'uHiB', 'uMono',
   'uHalation', 'uHaR', 'uHaG', 'uHaB', 'uGrain', 'uGrainSize', 'uChroma', 'uTracking', 'uScan', 'uSoften', 'uSharpen',
   'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
-  'uTrails', 'uGlitch', 'uGlitchK', 'uGlitchAt',
+  'uTrails', 'uGlitch', 'uGlitchK', 'uGlitchAt', 'uGlitchTick', 'uGlitchDense',
 ] as const;
 
 /** The REC display's face: a pixel face of the catalogue, loaded with the card's own (pack-renderer.ts). */
@@ -353,6 +397,7 @@ export function createPresetPass(resolution = 1): PresetPass {
         uFlash: frame.flash, uLeak: frame.leak, uLeakX: frame.leakX, uTear: frame.tear, uPulse: frame.pulse, uGate: look.gate,
         uEdgeBlur: look.edgeBlur, uFlR: frame.flashTint[0], uFlG: frame.flashTint[1], uFlB: frame.flashTint[2],
         uTrails: frame.trails, uGlitch: frame.glitch, uGlitchK: frame.glitchK, uGlitchAt: frame.glitchAt,
+        uGlitchTick: frame.glitchTick, uGlitchDense: frame.glitchDense,
       });
       sprite.texture = picture;
       sprite.width = target.width;

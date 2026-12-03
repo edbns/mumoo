@@ -67,6 +67,9 @@ export type PresetFrame = {
   glitch: number;
   glitchK: number;
   glitchAt: number;
+  /** The glitch's small pieces (lines, bars, boxes, a ghost): drawn anew at each tick, as many as `glitchDense` (0..1) says. */
+  glitchTick: number;
+  glitchDense: number;
   /** The camcorder's REC display or a security camera's, or null. `dot` is the blinking red light. */
   rec: { label: string; dot: boolean; time: string; date: string } | null;
 };
@@ -309,7 +312,7 @@ export function presetFrame(preset: PresetId, take: string, moment: PresetMoment
   const frame: PresetFrame = {
     look: lookOf(preset, take), zoom: 1, shiftX: 0, shiftY: 0, rotate: 0, whipBlur: 0, zoomBlur: 0,
     flash: 0, flashTint: [1, 1, 1], leak: 0, leakX: 0.5, tear: 0, pulse: 0,
-    trails: 0, glitch: 0, glitchK: 0, glitchAt: 0, rec: null,
+    trails: 0, glitch: 0, glitchK: 0, glitchAt: 0, glitchTick: 0, glitchDense: 0, rec: null,
   };
   const { along, index } = piece(cutsMs, ms, durationMs);
   const hit = (list: readonly number[] | undefined, within: number) => {
