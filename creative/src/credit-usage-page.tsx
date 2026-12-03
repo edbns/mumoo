@@ -6,6 +6,7 @@ import { keep, recall } from './page-memory';
 import { AccountColumn, AccountSection, EmptyState } from './account-section';
 import { CREDITS_CHANGED } from './credit-events';
 import { friendlyError } from './friendly-error';
+import { Pager, usePages } from './account-pager';
 
 /** Videos chosen together: what they took, and what came back for the ones that failed or were taken back before they started. */
 type VideosEntry = {
@@ -54,6 +55,7 @@ export default function CreditUsagePage() {
   const owner = authClient.useSession().data?.user.id;
   const [usage, setUsage] = useState<Usage | null>(() => recall<Usage>('credit-usage', owner));
   const [error, setError] = useState('');
+  const { shown, page, pages, setPage } = usePages(usage?.entries);
   const making = usage?.entries.some(entry => entry.kind === 'videos' && entry.making > 0) ?? false;
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export default function CreditUsagePage() {
         Nothing spent yet. Each video you make shows up here with the credit it took, and any credit you get back.
       </EmptyState>}
       {usage && usage.entries.length > 0 && <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-live="polite">
-        {usage.entries.map(entry => entry.kind === 'bonus'
+        {shown.map(entry => entry.kind === 'bonus'
           ? <Row key={entry.id} title={entry.reason === 'referral' ? 'Invite bonus: a friend joined' : 'Welcome bonus from your invite'}
             detail={entry.revoked ? `${when(entry.at)} · Taken back after a refund` : when(entry.at)}
             amount={`+${entry.credits.toLocaleString()}`} faded={entry.revoked} />
@@ -96,6 +98,7 @@ export default function CreditUsagePage() {
             badge={entry.returned ? `${plural(entry.returned, 'credit')} back` : undefined}
             amount={entry.credits - entry.returned > 0 ? `−${(entry.credits - entry.returned).toLocaleString()}` : entry.free ? 'Free' : '0'} />)}
       </ul>}
+      <Pager page={page} pages={pages} onPage={setPage} />
     </AccountSection>
   </AccountColumn>;
 }

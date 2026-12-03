@@ -4,6 +4,7 @@
  *   1. Only for the person's own action: `expectArrival()` when they start it, `arriveAt()` when it is done. If they scrolled the page
  *      themselves in between (wheel, touch, scroll keys or the scroll bar), they are looking at something else and the page stays where
  *      they put it. Where the page is says nothing: it also moves when the page around it gets shorter or longer while they wait.
+ *      `always` (the synced lyrics) arrives whatever they did meanwhile: touching the page while it works is not looking elsewhere.
  *   2. The ring (`arrival-cue`, about a second) marks the exact spot, so the eye lands on it at once.
  */
 
@@ -44,12 +45,12 @@ export const noArrival = () => { expected = null; };
 /**
  * The action is done: glide to `target` (from its top through `through`'s bottom) and ring `cue`. `through` is what must be seen, like the
  * button to the next step: when the two do not fit on screen together, `through` sits at the bottom with as much of `target` above it as fits.
- * Nothing happens unless `expectArrival()` came first and the person has not scrolled since, or when it is already all in view.
+ * Nothing happens unless `expectArrival()` came first and the person has not scrolled since (unless `always`), or when it is already all in view.
  */
-export function arriveAt(target: Element | null | undefined, { through, cue = target }: { through?: Element | null; cue?: Element | null } = {}) {
+export function arriveAt(target: Element | null | undefined, { through, cue = target, always = false }: { through?: Element | null; cue?: Element | null; always?: boolean } = {}) {
   const waiting = expected;
   expected = null;
-  if (!waiting || !target || waiting.moved) return false;
+  if (!waiting || !target || (waiting.moved && !always)) return false;
   const end = through ?? target;
   const top = target.getBoundingClientRect().top;
   const bottom = end.getBoundingClientRect().bottom;

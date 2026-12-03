@@ -808,7 +808,7 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
 
 /** The mood boards whose songs get a Wild Card now and then. */
 export const WILD_BOARDS: readonly string[] = ['rave-warehouse', 'block-party'];
-/** About one page of the shelf in this many has a Wild Card. */
+/** The first page of the shelf always has a Wild Card; after it, about one page in this many. */
 const WILD_EVERY = 3;
 
 /** Where on page `page` (of `size` cards) the Wild Card takes a template's place for this song and visit; null on a page without one, or a song of another board. */
@@ -816,7 +816,7 @@ export function wildCardPlace(profile: CreativeProfileV1, page: number, size: nu
   const board = shelfBoard(profile);
   if (!board || !WILD_BOARDS.includes(board)) return null;
   const seed = `${profile.clip.sourceSha256}:${deal.seed ?? ''}:wild:${page}`;
-  return hashPick(seed, 'on', WILD_EVERY) === 0 ? hashPick(seed, 'place', size) : null;
+  return page === 0 || hashPick(seed, 'on', WILD_EVERY) === 0 ? hashPick(seed, 'place', size) : null;
 }
 
 /**

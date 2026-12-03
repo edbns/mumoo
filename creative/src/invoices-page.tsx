@@ -6,6 +6,7 @@ import { keep, recall } from './page-memory';
 import { AccountColumn, AccountSection, EmptyState } from './account-section';
 import { money } from './money';
 import { friendlyError } from './friendly-error';
+import { Pager, usePages } from './account-pager';
 
 type Invoice = {
   id: string;
@@ -41,6 +42,7 @@ export default function InvoicesPage() {
   const owner = authClient.useSession().data?.user.id;
   const [invoices, setInvoices] = useState<Invoice[] | null>(() => recall<Invoice[]>('invoices', owner));
   const [error, setError] = useState('');
+  const { shown, page, pages, setPage } = usePages(invoices);
 
   useEffect(() => {
     accountFetch('/api/invoices')
@@ -59,7 +61,7 @@ export default function InvoicesPage() {
         No payments yet. When you pay, each invoice shows up here with what it was for and the amount.
       </EmptyState>}
       {invoices && invoices.length > 0 && <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {invoices.map(invoice => <li key={invoice.id} className="flex items-center gap-4 rounded-[var(--radius-control)] bg-muted px-4 py-3">
+        {shown.map(invoice => <li key={invoice.id} className="flex items-center gap-4 rounded-[var(--radius-control)] bg-muted px-4 py-3">
           <div className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm font-medium">{invoice.description}</span>
             <span className="text-xs text-muted-foreground">{day(invoice.createdAt)} · {invoice.number}</span>
@@ -75,6 +77,7 @@ export default function InvoicesPage() {
           </button>
         </li>)}
       </ul>}
+      <Pager page={page} pages={pages} onPage={setPage} />
     </AccountSection>
   </AccountColumn>;
 }

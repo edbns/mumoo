@@ -67,7 +67,7 @@ export function LyricsStudio({
   useEffect(() => { onState({ busy: phase === 'working', dirty }); }, [phase, dirty, onState]);
   useEffect(() => () => { run.current++; abort.current?.abort(); noArrival(); }, []);
   useEffect(() => {
-    if (landed) arriveAt(preview.current, { through: actions?.current, cue: preview.current });
+    if (landed) arriveAt(preview.current, { through: actions?.current, cue: preview.current, always: true });
   }, [landed, actions]);
   useEffect(() => {
     if (phase !== 'working') return;

@@ -27,13 +27,14 @@ const filed = (prefix, board, count) => Array.from({ length: count }, (_, i) => 
 const techno = song('Electronic & Dance', 'Techno', 'techno');
 const PAGES = 60;
 
-test('a Wild Card turns up now and then, on Rave and Block Party songs only, in one place of the page', () => {
+test('a Wild Card is on the first page, then turns up now and then, on Rave and Block Party songs only, in one place of the page', () => {
   assert.equal(pack.shelfBoard(techno), 'rave-warehouse');
   const places = Array.from({ length: PAGES }, (_, page) => pack.wildCardPlace(techno, page, 8, { seed: 'visit' }));
   const shown = places.filter(place => place !== null);
   assert.ok(shown.length > PAGES / 6 && shown.length < PAGES / 2, `${shown.length} of ${PAGES} pages`);
   assert.ok(shown.every(place => place >= 0 && place < 8));
   assert.ok(new Set(shown).size > 3, 'not always in the same place');
+  for (const seed of ['a', 'b', 'c', 'd', 'e']) assert.notEqual(pack.wildCardPlace(techno, 0, 8, { seed }), null, 'always on the first page');
   assert.notDeepEqual(places, Array.from({ length: PAGES }, (_, page) => pack.wildCardPlace(techno, page, 8, { seed: 'another' })), 'each visit its own');
   const pop = song('Pop', 'General Pop', 'K-pop');
   assert.equal(pack.shelfBoard(pop), 'pop-studio');

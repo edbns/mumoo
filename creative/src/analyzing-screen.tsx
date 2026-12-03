@@ -64,7 +64,6 @@ function factsOf(profile: CreativeProfileV1): Fact[] {
 /** What is being done right now, in plain words. */
 function stageText(profile: CreativeProfileV1, progress: PaintProgress | null) {
   if (profile.musicAnalysis.status === 'pending') return 'Listening to your track…';
-  if (profile.lyricMeaning?.status === 'pending') return 'Syncing your lyrics…';
   if (progress && progress.total > 0) return `Directing your videos · ${progress.done} of ${progress.total}`;
   return 'Cutting to the beat…';
 }
