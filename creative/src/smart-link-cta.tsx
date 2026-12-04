@@ -21,9 +21,7 @@ export function AdsNextStep({ published, onStart }: { published: Published; onSt
       <p className="m-0 text-xs font-semibold uppercase tracking-widest text-primary">{profile ? 'Promote your music' : 'Promote this release'}</p>
       <p className="m-0 text-2xl font-semibold leading-tight">{profile ? 'Turn any track into beat-cut videos.' : <>Turn “{title}” into beat-cut videos.</>}</p>
       <p className="m-0 text-base text-muted-foreground">
-        {profile
-          ? 'Drop an audio file and get 10+ second videos for Reels, TikTok, and Shorts—matched to your sound, with optional synced lyrics.'
-          : 'Drop the audio and get 10 to 15 second videos for Reels, TikTok, and Shorts—matched to your sound, with optional synced lyrics.'}
+        Drop your audio and get 10 to 15 second videos for Reels, TikTok, and Shorts—matched to your sound, with optional synced lyrics.
         {free && ' First video free—no watermark.'}
       </p>
       <Button className="shimmer relative h-[var(--control-height-md)] overflow-hidden px-5" onClick={onStart}>
