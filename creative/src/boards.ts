@@ -112,14 +112,14 @@ export const BOARDS: readonly Board[] = [
     hunt: 'Forests, mist, mountains and snow, rivers and canyons, autumn leaves, reefs from above, campfire, snowboarding and adventure, choir, piano',
   },
   {
-    // Only the openly melancholic styles (the owner's call of 4 Dec 2026): lo-fi, synthwave, indie, alternative R&B and emo rock stay
-    // on their boards, where the lyrics' sadness already greys and calms the pictures.
+    // Only the openly melancholic styles (the owner's call of 4 Dec 2026): lo-fi, synthwave, indie, alternative R&B, emo (emo rock) and
+    // soft grunge stay on their boards, where the lyrics' sadness already greys and calms the pictures.
     id: 'sad-melancholy', name: 'Sad, Melancholy & Stillness',
-    styles: ['emo trap', 'emo rap', 'sadcore', 'depressive darkness', 'doomerwave'],
+    styles: ['emo trap', 'emo rap', 'sadcore', 'depressive darkness', 'doomerwave', 'sad pop', 'utsu rock', 'depressive black metal'],
     subGenres: [], genres: [],
-    primary: ['sad trap', 'emo trap', 'emo rap', 'sad rap', 'sadcore', 'slowcore', 'doomerwave'],
+    primary: ['sad trap', 'emo trap', 'emo rap', 'sad rap', 'sadcore', 'slowcore', 'doomerwave', 'sad pop', 'utsu rock', 'depressive rock', 'depressive black metal'],
     hunt: 'Raindrops on windows, overcast skies, empty streets at night, silhouettes in fog, dim bedrooms, lone figures walking, close-ups of hands or faces in low light, grey ocean waves, deserted subway platforms',
-    owns: /^(?:(?:sad|emo) (?:trap|rap|hip-?hop)|sadcore|slowcore|depressive darkness|doomerwave)$/i,
+    owns: /^(?:(?:sad|emo) (?:trap|rap|hip-?hop)|sadcore|slowcore|depressive (?:darkness|rock|black metal)|doomerwave|sad pop|utsu rock|dsbm)$/i,
   },
   {
     id: 'funny-memes', name: 'Memes & Funny',

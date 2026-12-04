@@ -133,7 +133,7 @@ test('every phonk is dealt from Block Party alone, whatever else it fits; the bo
   } finally { await server.close(); }
 });
 
-test('the openly sad styles are dealt from Sad, Melancholy & Stillness alone once it is filled; lo-fi, synthwave, alternative R&B and emo rock stay where they were', async () => {
+test('the openly sad styles are dealt from Sad, Melancholy & Stillness alone once it is filled; lo-fi, synthwave, alternative R&B, emo and soft grunge stay where they were', async () => {
   const { server, boards, pack } = await load();
   try {
     const items = boards.BOARDS.flatMap(board => filed(board.id[0] + board.id.at(-1), board.id, 8));
@@ -143,6 +143,9 @@ test('the openly sad styles are dealt from Sad, Melancholy & Stillness alone onc
       { genre: 'Hip-Hop & Rap', subGenre: 'General Hip-Hop', style: 'depressive darkness' },
       { genre: 'Rock', subGenre: 'Alternative / Indie Rock', style: 'sadcore' },
       { genre: 'Rock', subGenre: 'General Rock', style: 'doomerwave' },
+      { genre: 'Pop', subGenre: 'General Pop', style: 'sad pop' },
+      { genre: 'Rock', subGenre: 'General Rock', style: 'utsu rock' },
+      { genre: 'Metal', subGenre: 'Extreme Metal (Thrasher, Death)', style: 'depressive black metal' },
     ];
     for (const song of sad) {
       assert.deepEqual(boards.songCrate(song, items, 'song').map(board => board.id), ['sad-melancholy'], `${song.style}: not shared with trap's crates or any other`);
@@ -156,8 +159,10 @@ test('the openly sad styles are dealt from Sad, Melancholy & Stillness alone onc
     stays({ genre: 'Hip-Hop & Rap', subGenre: 'Boom Bap / Lo-Fi', style: 'lo-fi music' }, 'night-neon');
     stays({ genre: 'Electronic & Dance (EDM)', subGenre: 'Synthwave / Vaporwave', style: 'synthwave' }, 'night-neon');
     stays({ genre: 'Jazz, Soul & Blues', subGenre: 'Smooth Jazz / Soul', style: 'alternative R&B' }, 'intimate-velvet');
-    stays({ genre: 'Punk', subGenre: 'General Punk', style: 'emo rock' }, 'live-raw');
-    for (const wanted of [{ genre: 'Hip-Hop & Rap', subGenre: 'Trap', style: 'trap music' }, { genre: 'Pop', subGenre: 'General Pop', style: 'sad pop' }]) {
+    stays({ genre: 'Punk', subGenre: 'General Punk', style: 'emo' }, 'live-raw');
+    stays({ genre: 'Rock', subGenre: 'Alternative / Indie Rock', style: 'soft grunge' }, 'live-raw');
+    for (const wanted of [{ genre: 'Hip-Hop & Rap', subGenre: 'Trap', style: 'trap music' }, { genre: 'Pop', subGenre: 'General Pop', style: 'pop music' },
+      { genre: 'Punk', subGenre: 'General Punk', style: 'emo' }, { genre: 'Metal', subGenre: 'Extreme Metal (Thrasher, Death)', style: 'doom metal' }]) {
       assert.ok(!boards.songCrate(wanted, items, 'song').some(entry => entry.id === 'sad-melancholy'), `${wanted.style} is not dealt from the sad board`);
     }
     assert.ok(pack.BOARD_LEAVES_OUT['sad-melancholy'].includes('broken'), 'its shelf leaves out the loud templates');
