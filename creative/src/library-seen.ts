@@ -3,8 +3,8 @@
  * not seen. Ids only, kept in the browser; nothing about them leaves it.
  */
 const KEY = 'mumoo-seen-library';
-/** About three boards' worth: enough that a person goes round a board before seeing a picture again. */
-const KEEP = 400;
+/** More than the whole library: a person goes round every picture before seeing one again (ids only, about 40 bytes each). */
+const KEEP = 3000;
 
 function read(): string[] {
   try {

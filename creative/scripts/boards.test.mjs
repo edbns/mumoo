@@ -179,7 +179,7 @@ function profile(sha = 'c'.repeat(64)) {
   };
 }
 
-test('a reel is edited from its row\'s board only, the card names it, and with no filled board nothing changes', async () => {
+test('a reel opens on its row\'s board and is half of it, the card names it, and with no filled board nothing changes', async () => {
   const { server, pack } = await load();
   try {
     const loose = filed('x', 'none', 10, { boards: [] });
@@ -188,7 +188,10 @@ test('a reel is edited from its row\'s board only, the card names it, and with n
     const board = slots.find(slot => slot.board)?.board;
     assert.ok(board, 'the cards say which board they came from');
     const on = new Set(items.filter(item => item.boards.includes(board)).map(item => item.id));
-    for (const slot of slots) for (const id of slot.reelIds ?? []) assert.ok(on.has(id), `${id} is not on ${board}`);
+    for (const slot of slots) {
+      assert.ok(on.has(slot.reelIds[0]), `${slot.reelIds[0]} opens the reel and is not on ${board}`);
+      assert.ok(slot.reelIds.filter(id => on.has(id)).length >= slot.reelIds.length / 2, `${slot.reelIds}: half from ${board}`);
+    }
 
     const before = pack.recommendRow('photography', profile(), 0, [], loose);
     assert.ok(before.every(slot => !slot.board), 'no filled board: no board named');
@@ -196,7 +199,7 @@ test('a reel is edited from its row\'s board only, the card names it, and with n
   } finally { await server.close(); }
 });
 
-test('the song\'s footage is its board alone, however often it is refreshed: dealt evenly round the templates, a new order each Refresh', async () => {
+test('the song\'s footage is its board, widened by the rest of the library: dealt evenly round the templates, a new order each Refresh, every clip in turn', async () => {
   const { server, pack } = await load();
   try {
     const shelf = pack.SHELF_ROWS.map(def => def.id).filter(row => !['pulise', 'dust'].includes(row));
@@ -204,10 +207,15 @@ test('the song\'s footage is its board alone, however often it is refreshed: dea
     const items = [...filed('b', 'block-party', 97), ...filed('m', 'rave-warehouse', 300)];
     const refresh = (generation, pool = items) => shelf.map(row => pack.recommendRow(row, profile(), generation, [], pool)[0].reelIds ?? []);
     const hands = [];
+    const wide = new Set();
     for (let generation = 0; generation < 4; generation++) {
       const reels = refresh(generation);
-      const ids = reels.flat();
-      assert.ok(ids.every(id => id.startsWith('b')), `Refresh ${generation} leaves the board: ${ids.filter(id => !id.startsWith('b')).join(', ')}`);
+      const ids = reels.flat().filter(id => id.startsWith('b'));
+      for (const reel of reels) {
+        assert.ok(reel[0].startsWith('b'), `Refresh ${generation}: ${reel[0]} opens a reel off the board`);
+        assert.equal(reel.filter(id => id.startsWith('b')).length, reel.length / 2, `Refresh ${generation}: half the board, half the rest: ${reel}`);
+        for (const id of reel) if (id.startsWith('m')) wide.add(id);
+      }
       assert.ok(reels.every(reel => reel.length === pack.REEL_MOST && new Set(reel).size === reel.length), `Refresh ${generation}: a reel of ${reels.map(reel => reel.length)}`);
       assert.equal(new Set(reels.map(reel => reel[0])).size, reels.length, `Refresh ${generation}: two templates open on one clip`);
       const uses = new Map();
@@ -215,17 +223,18 @@ test('the song\'s footage is its board alone, however often it is refreshed: dea
       assert.ok(Math.max(...uses.values()) <= Math.ceil(ids.length / 97), `Refresh ${generation}: a clip on ${Math.max(...uses.values())} templates`);
       hands.push(reels);
     }
+    assert.equal(wide.size, 300, 'four Refreshes go round all the rest of the library');
     assert.notDeepEqual(hands[1], hands[0], 'a Refresh walks the board in another order');
     assert.deepEqual(refresh(1), hands[1], 'seeded: the same Refresh deals the same reels');
 
     // A board big enough for two whole shelves: the Refresh shows none of the clips of the one before.
     const big = [...filed('b', 'block-party', 460), ...filed('m', 'rave-warehouse', 300)];
     const first = new Set(refresh(0, big).flat());
-    assert.ok(refresh(1, big).flat().every(id => id.startsWith('b') && !first.has(id)), 'a big board goes on to clips not yet shown');
+    assert.ok(refresh(1, big).flat().every(id => !first.has(id)), 'a big board goes on to clips not yet shown');
 
-    // A small board: the templates share its clips, and still never leave it.
+    // A small board: the templates share its clips, and every reel still opens on it.
     const small = [...filed('b', 'block-party', 20), ...filed('m', 'rave-warehouse', 300)];
-    for (let generation = 0; generation < 3; generation++) assert.ok(refresh(generation, small).flat().every(id => id.startsWith('b')), `a small board, Refresh ${generation}`);
+    for (let generation = 0; generation < 3; generation++) assert.ok(refresh(generation, small).every(reel => reel[0].startsWith('b')), `a small board, Refresh ${generation}`);
   } finally { await server.close(); }
 });
 
@@ -241,7 +250,7 @@ test('each time the same song is made it deals its own reels, on the board, and 
     const remembered = () => new Map(seen.map((id, at) => [id, (at + 1) / seen.length]));
     for (let time = 0; time < 3; time++) {
       const ids = hand({ seed: `time${time}`, seen: remembered() });
-      assert.ok(ids.every(id => id.startsWith('b')), 'never off the board');
+      assert.ok(ids[0].startsWith('b'), 'opens on the board');
       assert.ok(ids.every(id => !seen.includes(id)), `time ${time + 1} shows a clip the person already saw`);
       seen = [...seen, ...ids];
     }
@@ -335,7 +344,7 @@ test('trap and hip-hop share Luxury & Flex and Street & Concrete: every reel int
     const rows = ['photography', 'triptych', 'fisheye', 'typewriter', 'thermal', 'riso', 'window', 'silhouette'];
     const reels = rows.map(row => pack.recommendRow(row, trap, 0, [], library, false, {}, { seed: 'one' })[0]);
     const used = reels.flatMap(slot => slot.reelIds ?? []);
-    assert.ok(used.every(id => /^[LCS]/.test(id)), 'never off the crate');
+    for (const slot of reels) assert.ok(/^[LCS]/.test(slot.reelIds[0]), `${slot.id} opens on the crate`);
     const fromFlex = used.filter(id => /^[LC]/.test(id)).length;
     const fromStreet = used.filter(id => id.startsWith('S')).length;
     assert.ok(Math.abs(fromFlex - fromStreet) <= used.length * 0.2, `half and half: ${fromFlex} flex, ${fromStreet} street`);

@@ -376,11 +376,11 @@ function rowLibrary(row: ShelfRow, profile: CreativeProfileV1, wanted: LibraryWa
   };
   const crate = board ? songCrate(wanted, library, profile.clip.sourceSha256) : [];
   /**
-   * The Director's footage: the song's crate alone, each of its boards a group the reels interleave (`footageOrder`), so every reel of
-   * the song stays in its scene however often it is refreshed (the empty group after them is the "rest of the library" that footage
-   * without a board walks); the whole library while no board is filled.
+   * The Director's footage: each board of the song's crate a group the reels interleave (`footageOrder`), then the rest of the library
+   * (`footageReel` opens every reel on the crate and widens its clips with the rest, so every clip gets its turn); the whole library
+   * while no board is filled.
    */
-  const footage = () => (board ? [...crate.map(one => library.filter(item => item.boards?.includes(one.id))), []] : [library]);
+  const footage = () => (board ? [...crate.map(one => library.filter(item => item.boards?.includes(one.id))), library] : [library]);
   return { board, crate, from, footage };
 }
 
@@ -583,30 +583,51 @@ const SUBJECT_MOST = 2;
 /** A reel of stills alone (footage with no clip) is shorter: it is a slideshow however it is cut. */
 const STILLS_ONLY_MOST = 8;
 
+/** The share of a reel's clips drawn from the library beyond the song's crate: the crate keeps the scene, the rest brings the variety. */
+const WIDE_SHARE = 0.5;
+
+/** Two lists dealt into one, one from each in turn; the longer one's rest follows. */
+const alternated = <T>(a: readonly T[], b: readonly T[]): T[] => interleaved([a, b]);
+
 /**
  * The reel for card `place` of Refresh `generation`, when each Refresh deals `hand` cards. A reel is clips with a few stills
- * (`REEL_STILLS`) for a moment of stillness, so it never turns into a slideshow. The clips and the stills of the whole footage are each
- * dealt round the templates like cards, one to each in turn, so every template opens on clips no other shows and its reel takes as
- * many different clips as the footage can spare before any template shares one; each Refresh deals on from where the last stopped,
- * and each time round the footage it is shuffled afresh (`lap`).
+ * (`REEL_STILLS`) for a moment of stillness, so it never turns into a slideshow. With a crate, it opens on the crate's clips and half
+ * of its clips (`WIDE_SHARE`) come from the rest of the library, in the order that suits the song best, so the whole library is used
+ * and not only the crate's boards; its stills are the crate's. The crate's clips, its stills and the wider clips are each dealt round
+ * the templates like cards, one to each in turn, so every template opens on clips no other shows and takes as many different clips
+ * as the footage can spare before any template shares one; each Refresh deals on from where the last stopped, and each time round
+ * the footage it is shuffled afresh (`lap`).
  */
 function footageReel(library: readonly LibraryPicture[], groups: readonly (readonly LibraryPicture[])[], wanted: LibraryWanted, song: string,
   generation: number, place: number, hand: number, seen: Deal['seen']): LibraryPicture[] {
   const total = new Set(groups.flat().map(item => item.id)).size;
   if (total < 2) return [];
-  const lapOf = (lap: number) => footageOf(library, groups, wanted, lap ? `${song}:lap${lap}` : song, REEL_POOL, seen, lap);
-  const first = lapOf(0);
-  const allClips = first.filter(isClip);
-  const allStills = first.filter(item => !isClip(item));
-  const stills = allClips.length ? Math.min(REEL_STILLS, allStills.length) : Math.min(STILLS_ONLY_MOST, allStills.length);
-  const clips = Math.min(REEL_MOST - stills, allClips.length);
-  const deal = (count: number, clip: boolean) => {
-    const length = clip ? allClips.length : allStills.length;
-    if (!count) return [];
+  const crated = groups.length > 1;
+  const own = crated ? [...groups.slice(0, -1), []] : groups;
+  const inCrate = new Set(own.flat().map(item => item.id));
+  const wide = crated ? [groups.at(-1)!.filter(item => !inCrate.has(item.id))] : [];
+  const ownLap = (lap: number) => footageOf(library, own, wanted, lap ? `${song}:lap${lap}` : song, REEL_POOL, seen, lap);
+  const wideLap = (lap: number) => (wide.length ? footageOf(library, wide, wanted, `${song}:wide${lap ? `:lap${lap}` : ''}`, REEL_POOL, seen, lap) : []);
+  const ownClips = (lap: number) => ownLap(lap).filter(isClip);
+  const ownStills = (lap: number) => ownLap(lap).filter(item => !isClip(item));
+  const wideClips = (lap: number) => wideLap(lap).filter(isClip);
+  const [crateClips, crateStills, otherClips] = [ownClips(0), ownStills(0), wideClips(0)];
+  const anyClips = crateClips.length + otherClips.length;
+  // Few stills among clips enough to fill in: fewer to a reel, so the templates do not all show the same few photos.
+  const spread = Math.max(1, Math.floor((2 * crateStills.length) / hand), REEL_MOST - anyClips);
+  const stills = anyClips ? Math.min(REEL_STILLS, crateStills.length, spread) : Math.min(STILLS_ONLY_MOST, crateStills.length);
+  const clips = Math.min(REEL_MOST - stills, anyClips);
+  // A wider library too small to go round the templates gives each reel fewer of its clips, so they are not on every template.
+  const wideShare = Math.min(Math.round(clips * WIDE_SHARE), Math.floor((2 * otherClips.length) / hand));
+  const fromWide = Math.min(otherClips.length, Math.max(clips - crateClips.length, wideShare));
+  const fromCrate = Math.min(crateClips.length, clips - fromWide);
+  const deal = (source: (lap: number) => LibraryPicture[], first: readonly LibraryPicture[], count: number) => {
+    const length = first.length;
+    if (!count || !length) return [];
     const perHand = hand * count;
     const dealt = generation * perHand;
     const lap = Math.floor(dealt / length);
-    const lapped = lap ? lapOf(lap).filter(item => isClip(item) === clip) : clip ? allClips : allStills;
+    const lapped = lap ? source(lap) : first;
     const from = dealt % length;
     const turned = [...lapped.slice(from), ...lapped.slice(0, from)];
     const unseen = turned.filter(item => !seen?.has(item.id));
@@ -614,22 +635,22 @@ function footageReel(library: readonly LibraryPicture[], groups: readonly (reado
     // Dealt over as much of the footage as the hand needs; what the person saw waits while the rest holds at least half a hand.
     const reach = Math.min(length, perHand);
     const span = unseen.length >= reach / 2 ? Math.min(reach, Math.max(count, unseen.length)) : reach;
-    const picked: LibraryPicture[] = [];
+    // This template's own places in the deal, then the ones further along its own lane: one subject never fills the reel while its
+    // lane holds others, and it never reaches across the footage to avoid one (or every template would reach for the same few).
+    const places = [...new Set(Array.from({ length: Math.max(2 * count, length) }, (_, k) => (place + k * hand) % span))].map(at => order[at]);
     const most = Math.max(SUBJECT_MOST, Math.ceil(count * SUBJECT_SHARE));
+    const picked: LibraryPicture[] = [];
     const full = (item: LibraryPicture) => Boolean(item.subject) && picked.filter(other => other.subject === item.subject).length >= most;
-    for (let k = 0; picked.length < count; k++) {
-      let at = (place + k * hand) % span;
-      while (picked.includes(order[at])) at = (at + 1) % length;
-      // One subject never fills the reel while the footage has others: the next clip that shows something else takes its place.
-      for (let step = 1; full(order[at]) && step < length; step++) {
-        const next = (at + step) % length;
-        if (!picked.includes(order[next]) && !full(order[next])) { at = next; break; }
-      }
-      picked.push(order[at]);
+    for (const item of places) if (picked.length < count && !full(item)) picked.push(item);
+    for (const item of places) if (picked.length < count && !picked.includes(item)) picked.push(item);
+    // A small footage: the next pictures after this template's own first place.
+    for (let step = 1; picked.length < count && step < length; step++) {
+      const item = order[(place + step) % length];
+      if (!picked.includes(item)) picked.push(item);
     }
     return picked;
   };
-  return [...deal(clips, true), ...deal(stills, false)];
+  return [...alternated(deal(ownClips, crateClips, fromCrate), deal(wideClips, otherClips, fromWide)), ...deal(ownStills, crateStills, stills)];
 }
 
 function footageOf(library: readonly LibraryPicture[], groups: readonly (readonly LibraryPicture[])[], wanted: LibraryWanted, song: string,
@@ -774,9 +795,12 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
     : learned;
   const lines = sungLines(profile.approvedLyrics?.cues ?? profile.heardLyrics?.cues ?? []);
   // When the word fits: a line that names what a clip of the crate shows holds that clip, from either board of a shared crate.
-  const crateClips = reel.length >= 2 && lines.length ? [...new Map(footage().flat().filter(isClip).map(item => [item.id, item])).values()] : [];
+  const groups = footage();
+  const crateClips = reel.length >= 2 && lines.length ? [...new Map((board ? groups.slice(0, -1) : groups).flat().filter(isClip).map(item => [item.id, item])).values()] : [];
+  // A crate's reel alternates its clips with the wider library's: each card opens on one of the crate's.
+  const step = board && reel.length >= 2 * ordered.length ? 2 : 1;
   const edited = reel.length < 2 ? ordered : ordered.map((slot, index) => {
-    const cut = reeled(slot, reel, index);
+    const cut = reeled(slot, reel, index * step);
     return crateClips.length ? withPins(cut, lyricPins(lines, crateClips, profile.clip.durationMs, `${song}:${generation}:${row}:${index}`)) : cut;
   });
   // A card tells its board only when it really draws a library picture from it: a reel of a shared crate, the board its first such picture is on.
