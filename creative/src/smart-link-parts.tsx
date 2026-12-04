@@ -9,9 +9,10 @@ export const iconButton = 'grid size-9 shrink-0 cursor-pointer place-items-cente
 export const textButton = 'inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] bg-secondary px-3 text-sm font-medium text-secondary-foreground outline-ring transition-colors hover:bg-secondary/80 focus-visible:outline-2';
 
 /** The song's cover on its grey square, fading in once it has loaded rather than popping in. */
-export function Cover({ src, size }: { src: string | null; size: string }) {
+/** A song's cover, or an artist's photo in a circle (`round`). */
+export function Cover({ src, size, round = false }: { src: string | null; size: string; round?: boolean }) {
   const [loaded, setLoaded] = useState<string | null>(null);
-  return <span className={`${size} block shrink-0 overflow-hidden rounded-[6px] bg-muted`}>
+  return <span className={`${size} block shrink-0 overflow-hidden ${round ? 'rounded-full' : 'rounded-[6px]'} bg-muted`}>
     {src && <img key={src} src={src} alt="" onLoad={() => setLoaded(src)} ref={image => { if (image?.complete && image.naturalWidth) setLoaded(src); }}
       className={`size-full object-cover transition-opacity duration-300 ${loaded === src ? 'opacity-100' : 'opacity-0'}`} />}
   </span>;

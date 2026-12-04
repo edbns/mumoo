@@ -229,7 +229,7 @@ test('the smart link, once live: short words, the live song in the phone, and a 
   assert.doesNotMatch(cta, /lyric videos|in minutes|’s song|cuts for/);
   const links = read('links-page.tsx');
   assert.match(links, /Share it anywhere\. Track clicks by platform in My Smart Links\./);
-  assert.match(links, /placeholder="Paste a Spotify, Apple Music, or YouTube link—or type a song"/);
+  assert.match(links, /placeholder="Paste a song or artist link—or type a song or artist"/);
   assert.match(links, />Create another smart link<\/Button>/);
   assert.match(links, /'What fans see.'/);
   assert.match(links, /<PhonePreview link=\{link \?\? \(published \? draftOf\(published\)\.link : null\)\}/);

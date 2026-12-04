@@ -34,9 +34,9 @@ export default function LinkAnalytics({ item, onBack, onEdit }: { item: Publishe
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" className={iconButton} aria-label="Back to My Smart Links" onClick={onBack}><ArrowLeftIcon className="size-4" /></button>
-      <Cover src={item.link.cover} size="size-10 sm:size-12" />
+      <Cover src={item.link.cover} size="size-10 sm:size-12" round={item.link.kind === 'artist'} />
       <div className="min-w-0 flex-1">
-        <p className="m-0 truncate text-sm font-semibold">{item.link.title} · {item.link.artist}</p>
+        <p className="m-0 truncate text-sm font-semibold">{item.link.kind === 'artist' ? `${item.link.artist} · Artist profile` : `${item.link.title} · ${item.link.artist}`}</p>
         <a href={address} target="_blank" rel="noreferrer" className="block truncate text-sm text-muted-foreground hover:text-foreground">{address.replace(/^https?:\/\//, '')}</a>
       </div>
       <CopyButton text={address} />

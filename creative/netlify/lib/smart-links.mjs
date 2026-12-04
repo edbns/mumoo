@@ -1,6 +1,7 @@
 import { db } from './person.mjs';
 import { DEEZER_PREVIEW, LABELS, SERVICES } from './services.mjs';
 import { ISRC, parseSource } from './song-lookup.mjs';
+import { parseArtistSource } from './artist-lookup.mjs';
 export { LABELS };
 
 /**
@@ -61,19 +62,22 @@ function text(value, required) {
 
 /**
  * The link as it is kept and shown, from what the editor sent, or {error} in the words to show.
- * {source, title, artist, cover, preview, isrc, services: [{service, url, hidden}]}, the buttons in the order they appear.
+ * {source, title, artist, cover, preview, isrc, services: [{service, url, hidden}]}, the buttons in the order they appear; an artist's
+ * profile is kept with `kind: 'artist'`, its name as both title and artist, and no preview (a song's link has no kind: links
+ * published before profiles existed are songs).
  */
 export function cleanLink(input) {
   if (!input || typeof input !== 'object') return { error: 'Find your song first.' };
+  const profile = input.kind === 'artist';
   const source = typeof input.source === 'string' ? input.source.trim().slice(0, 500) : '';
-  if (!parseSource(source)) return { error: 'Find your song first.' };
-  const title = text(input.title, true);
+  if (!(profile ? parseArtistSource(source) : parseSource(source))) return { error: profile ? 'Find the artist first.' : 'Find your song first.' };
   const artist = text(input.artist, true);
-  if (!title || !artist) return { error: 'Add the song’s title and artist.' };
+  const title = profile ? artist : text(input.title, true);
+  if (!title || !artist) return { error: profile ? 'Add the artist’s name.' : 'Add the song’s title and artist.' };
   const cover = input.cover ? httpsOn(input.cover, MEDIA_HOSTS) : null;
-  const preview = !input.preview ? null : DEEZER_PREVIEW.test(input.preview) ? input.preview : httpsOn(input.preview, MEDIA_HOSTS);
-  if ((input.cover && !cover) || (input.preview && !preview)) return { error: 'Find your song again — its cover or preview didn’t come from a music service.' };
-  const isrc = typeof input.isrc === 'string' && ISRC.test(input.isrc) ? input.isrc : null;
+  const preview = profile || !input.preview ? null : DEEZER_PREVIEW.test(input.preview) ? input.preview : httpsOn(input.preview, MEDIA_HOSTS);
+  if ((input.cover && !cover) || (!profile && input.preview && !preview)) return { error: 'Find your song again — its cover or preview didn’t come from a music service.' };
+  const isrc = !profile && typeof input.isrc === 'string' && ISRC.test(input.isrc) ? input.isrc : null;
   if (!Array.isArray(input.services)) return { error: 'Add at least one button.' };
   const seen = new Set();
   const services = [];
@@ -86,7 +90,7 @@ export function cleanLink(input) {
     services.push({ service, url, hidden: row.hidden === true });
   }
   if (!services.some(row => !row.hidden)) return { error: 'Show at least one button.' };
-  return { link: { source, title, artist, cover, preview, isrc, services } };
+  return { link: { ...(profile ? { kind: 'artist' } : {}), source, title, artist, cover, preview, isrc, services } };
 }
 
 /** Whether someone has already published at this address. */

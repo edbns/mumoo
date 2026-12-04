@@ -59,7 +59,7 @@ body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:col
 .bg{position:fixed;inset:-40px;background:center/cover no-repeat;filter:blur(40px) brightness(.45) saturate(1.3);transform:scale(1.15);z-index:-1}
 main{width:100%;max-width:420px;padding:32px 20px 16px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .art{position:relative;width:min(72vw,280px);aspect-ratio:1;border-radius:10px;overflow:hidden;background:#222;box-shadow:0 18px 50px rgba(0,0,0,.55)}
-.art img{width:100%;height:100%;object-fit:cover;display:block}
+.art img{width:100%;height:100%;object-fit:cover;display:block}.art.face{border-radius:50%;width:min(56vw,220px)}
 #p{position:absolute;right:12px;bottom:12px;width:52px;height:52px;border:0;border-radius:50%;background:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 #p::before{content:"";position:absolute;left:21px;top:16px;border-style:solid;border-width:10px 0 10px 16px;border-color:transparent transparent transparent #000}
 #p.on::before{left:18px;top:17px;width:5px;height:18px;border:0;background:#000;box-shadow:11px 0 #000}
@@ -80,24 +80,29 @@ footer{margin-top:auto;padding:24px 0 28px;font-size:13px}footer a{color:rgba(25
  * open the app. The editor's phone sends nothing.
  */
 export function fanPage(link, address, home, { inPhone = false, countAs = null } = {}) {
+  const profile = link.kind === 'artist';
   const title = esc(link.title);
   const artist = esc(link.artist);
   const shown = link.services.filter(row => !row.hidden);
   const names = shown.map(row => LABELS[row.service]);
-  const description = esc(`Listen to ${link.title} by ${link.artist} on ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.`);
-  // The title a search result shows: the song, then the first three services it opens on.
+  const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  const description = esc(profile ? `Follow ${link.artist} on ${all}.` : `Listen to ${link.title} by ${link.artist} on ${all}.`);
+  // The title a search result shows: the song (or the artist), then the first three services it opens on.
   const first = names.slice(0, 3);
-  const listen = esc(`${link.title} by ${link.artist} — Listen on ${first.length > 1 ? `${first.slice(0, -1).join(', ')} & ${first.at(-1)}` : first[0]}`);
+  const three = first.length > 1 ? `${first.slice(0, -1).join(', ')} & ${first.at(-1)}` : first[0];
+  const listen = esc(profile ? `${link.artist} — Follow on ${three}` : `${link.title} by ${link.artist} — Listen on ${three}`);
+  // A profile's buttons follow the artist; YouTube's subscribe to their channel.
+  const action = (service) => (profile ? (service === 'youtube' || service === 'youtubeMusic' ? 'Subscribe' : 'Follow') : service === 'youtube' ? 'Watch' : 'Play');
   const cover = link.cover ? esc(link.cover) : '';
   const art = link.cover ? coverSources(link.cover) : null;
   const tracked = Boolean(countAs && !inPhone);
-  const buttons = shown.map(row => `<li><a class="s" href="${esc(row.url)}" data-s="${row.service}"><img src="${esc(logoOf(home, row.service))}" alt="" width="28" height="28"><span>${esc(LABELS[row.service])}</span><em>${row.service === 'youtube' ? 'Watch' : 'Play'}</em></a></li>`).join('');
+  const buttons = shown.map(row => `<li><a class="s" href="${esc(row.url)}" data-s="${row.service}"><img src="${esc(logoOf(home, row.service))}" alt="" width="28" height="28"><span>${esc(LABELS[row.service])}</span><em>${action(row.service)}</em></a></li>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${listen}</title><meta name="description" content="${description}"><link rel="canonical" href="${esc(address)}">
-<meta property="og:type" content="music.song"><meta property="og:site_name" content="mumoo"><meta property="og:title" content="${title} · ${artist}"><meta property="og:description" content="${description}"><meta property="og:url" content="${esc(address)}">${cover ? `<meta property="og:image" content="${cover}"><meta name="twitter:card" content="summary_large_image">` : ''}
+<meta property="og:type" content="${profile ? 'profile' : 'music.song'}"><meta property="og:site_name" content="mumoo"><meta property="og:title" content="${profile ? artist : `${title} · ${artist}`}"><meta property="og:description" content="${description}"><meta property="og:url" content="${esc(address)}">${cover ? `<meta property="og:image" content="${cover}"><meta name="twitter:card" content="summary_large_image">` : ''}
 <meta name="theme-color" content="#0b0b0b"><style>${STYLE}${inPhone ? 'main{padding-top:64px}' : ''}</style>${inPhone ? '<base target="_blank">' : ''}</head><body${tracked ? ` data-l="${esc(countAs)}"` : ''}>
-${cover ? `<div class="bg" style="background-image:url('${cssUrl(coverAt(link.cover, 120))}')"></div>` : ''}<main><div class="art">${art ? `<img src="${esc(art.src)}"${art.srcset ? ` srcset="${esc(art.srcset)}" sizes="min(72vw,280px)"` : ''} alt="${title} cover" width="280" height="280" fetchpriority="high">` : ''}${link.preview ? '<button id="p" type="button" aria-label="Play preview"></button>' : ''}</div>
-<h1>${title}</h1><p class="by">${artist}</p><ul>${buttons}</ul></main>
+${cover ? `<div class="bg" style="background-image:url('${cssUrl(coverAt(link.cover, 120))}')"></div>` : ''}<main><div class="art${profile ? ' face' : ''}">${art ? `<img src="${esc(art.src)}"${art.srcset ? ` srcset="${esc(art.srcset)}" sizes="min(72vw,280px)"` : ''} alt="${title} ${profile ? 'photo' : 'cover'}" width="280" height="280" fetchpriority="high">` : ''}${link.preview ? '<button id="p" type="button" aria-label="Play preview"></button>' : ''}</div>
+<h1>${title}</h1><p class="by">${profile ? 'Artist' : artist}</p><ul>${buttons}</ul></main>
 <footer><a href="${esc(home)}/smart-links">Made with <b>mumoo</b></a></footer>${link.preview ? `<audio id="a" preload="none" src="${esc(previewSrc(link.preview, home))}"></audio><script>${PLAYER}</script>` : ''}${tracked ? `<script>${TRACKER}</script>` : ''}
 </body></html>`;
 }

@@ -14,15 +14,17 @@ export const LABELS: Record<Service, string> = {
 
 /** A song the lookup was not sure of; `pick` is what to look the link up again with when the artist chooses it. */
 export type Candidate = { title: string; artist: string | null; cover: string | null; url: string; pick: string };
+/** What a link is for: a song, or the artist's profile (`kind: 'artist'`, the artist's name as its title too). */
+export type LinkKind = 'song' | 'artist';
 export type FoundSong = {
-  source: string; title: string; artist: string | null; isrc: string | null; cover: string | null; preview: string | null;
+  kind?: 'artist'; source: string; title: string; artist: string | null; isrc: string | null; cover: string | null; preview: string | null;
   links: Record<Service, { url: string; exact: boolean }>; confident: boolean; candidates?: Candidate[];
 };
 
 /** One button of the fan page. `exact` is the song's own page; otherwise the link is a search on that service. */
 export type ServiceRow = { service: Service; url: string; hidden: boolean; exact: boolean };
 export type LinkFields = {
-  source: string; title: string; artist: string; cover: string | null; preview: string | null; isrc: string | null; services: ServiceRow[];
+  kind?: 'artist'; source: string; title: string; artist: string; cover: string | null; preview: string | null; isrc: string | null; services: ServiceRow[];
 };
 /** A link's own ad accounts: the IDs, and only whether each token is set (tokens are never sent back). */
 export type Tracking = {
@@ -110,12 +112,16 @@ export async function lookupSong(url: string, pick?: string): Promise<FoundSong>
   return (await answer<{ song: FoundSong }>(response)).song;
 }
 
-/** A song found by its name; choosing it looks up its Deezer `url`. `preview` is Deezer's 30 seconds, whose link lasts minutes. */
-export type SearchResult = { title: string; artist: string | null; cover: string | null; url: string; preview: string | null };
+/**
+ * A song (or an artist, `kind: 'artist'`, their name as title) found by its name; choosing it looks up its `url`. `preview` is
+ * Deezer's 30 seconds, whose link lasts minutes.
+ */
+export type SearchResult = { kind?: 'artist'; title: string; artist: string | null; cover: string | null; url: string; preview: string | null };
 
-/** Songs for a typed name. Throws the words to show. */
-export async function searchSongs(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
-  return (await answer<{ results: SearchResult[] }>(await fetch(`/api/links/search?q=${encodeURIComponent(query)}`, { signal }))).results;
+/** Songs and artists for a typed name. Throws the words to show. */
+export async function searchSongs(query: string, signal?: AbortSignal): Promise<{ songs: SearchResult[]; artists: SearchResult[] }> {
+  const body = await answer<{ results: SearchResult[]; artists?: SearchResult[] }>(await fetch(`/api/links/search?q=${encodeURIComponent(query)}`, { signal }));
+  return { songs: body.results, artists: body.artists ?? [] };
 }
 
 /** The pasted text as a song link, when it is one ("open.spotify.com/…" without https:// too); null for a name to search. */
@@ -130,16 +136,16 @@ export async function checkSlug(name: string): Promise<{ free: boolean; error?: 
   return answer(await fetch(`/api/links/slug?name=${encodeURIComponent(name)}`));
 }
 
-/** An address made from the song: "the-weeknd-blinding-lights". */
+/** An address made from the song: "the-weeknd-blinding-lights" (from the artist alone for a profile: "the-weeknd"). */
 export function suggestSlug(artist: string, title: string) {
-  return `${artist} ${title}`.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  return (artist === title ? artist : `${artist} ${title}`).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 }
 
 /** The editor's fields for a found song: its own title, artist and cover, and a button for every service in our order. */
 export function fieldsOf(url: string, song: FoundSong): LinkFields {
   return {
-    source: url, title: song.title, artist: song.artist ?? '', cover: song.cover, preview: song.preview, isrc: song.isrc,
+    ...(song.kind === 'artist' ? { kind: 'artist' as const } : {}), source: url, title: song.title, artist: song.artist ?? '', cover: song.cover, preview: song.preview, isrc: song.isrc,
     services: SERVICES.map(service => ({ service, url: song.links[service].url, exact: song.links[service].exact, hidden: false })),
   };
 }

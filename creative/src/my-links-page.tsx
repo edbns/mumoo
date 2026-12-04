@@ -111,10 +111,10 @@ function LinkRow({ item, onOpen, onEdit, onDelete }: { item: Published; onOpen: 
   const top = (Object.entries(item.services ?? {}) as [Service, number][]).sort(([, a], [, b]) => b - a).slice(0, 3);
   return <li className="grid items-center gap-x-6 gap-y-4 rounded-[var(--radius-panel)] bg-background p-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
     <a href={address} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-3 text-foreground no-underline hover:opacity-80">
-      <Cover src={item.link.cover} size="size-14" />
+      <Cover src={item.link.cover} size="size-14" round={item.link.kind === 'artist'} />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium">{item.link.title}</span>
-        <span className="block truncate text-sm text-muted-foreground">{item.link.artist}</span>
+        <span className="block truncate text-sm text-muted-foreground">{item.link.kind === 'artist' ? 'Artist profile' : item.link.artist}</span>
         <span className="block truncate text-xs text-muted-foreground">{address.replace(/^https?:\/\//, '')}</span>
       </span>
     </a>
