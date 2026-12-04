@@ -28,7 +28,7 @@ export const BOARD_TECHNIQUES: Readonly<Record<string, { techniques: readonly Te
   'luxury-flex': { techniques: ['velocity', 'whip', 'glow', 'zoomout', 'trails'], strength: 0.8 },
   'night-neon': { techniques: ['tape', 'film', 'glow', 'trails'], strength: 0.7 },
   'intimate-velvet': { techniques: ['glow', 'film', 'zoomout'], strength: 0.6 },
-  'live-raw': { techniques: ['shake', 'flash', 'film', 'punch'], strength: 0.9 },
+  'live-raw': { techniques: ['shake', 'flash', 'film', 'punch', 'glitch', 'trails'], strength: 0.9 },
   'pop-studio': { techniques: ['punch', 'whip', 'flash', 'velocity', 'zoomout', 'glow', 'glitch'], strength: 0.9 },
   'horizon-soul': { techniques: ['glow', 'film', 'zoomout'], strength: 0.5 },
   'sad-melancholy': { techniques: ['film', 'glow', 'zoomout'], strength: 0.45 },

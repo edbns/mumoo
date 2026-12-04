@@ -41,6 +41,10 @@ test('calm boards never shake, flash or tear the picture', () => {
   for (const board of ['sunset-coast', 'intimate-velvet', 'horizon-soul', 'luxury-flex']) assert.ok(!tech.BOARD_TECHNIQUES[board].techniques.includes('tape'), board);
 });
 
+test('Live & Raw glitches and trails too (the owner\'s call of 4 Dec 2026): a rock video in its own colours alone falls flat', () => {
+  for (const id of ['glitch', 'trails']) assert.ok(tech.BOARD_TECHNIQUES['live-raw'].techniques.includes(id), id);
+});
+
 test('a card takes one of its board\'s techniques or none, never one its preset already does', () => {
   for (const preset of presets.PRESETS) {
     for (const take of preset.takes) {
