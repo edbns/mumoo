@@ -73,9 +73,9 @@ export const BOARDS: readonly Board[] = [
   {
     id: 'night-neon', name: 'Night Drive, Neon & Lo-Fi',
     styles: ['synthwave', 'lo-fi music', 'lofi hip-hop', 'vaporwave', 'chillwave', 'late night lo-fi', 'chillsynth', 'drill', 'UK drill', 'trap music',
-      'contemporary R&B', 'alternative R&B', 'emo rap'],
+      'contemporary R&B', 'alternative R&B'],
     subGenres: ['Synthwave / Vaporwave', 'Boom Bap / Lo-Fi', 'Indie Pop', 'Alternative / Indie Rock', 'General Electronic', 'Trap'], genres: [],
-    primary: ['Synthwave', 'lo-fi', 'vaporwave', 'indie', 'R&B', 'trap (melodic)', 'sad trap'],
+    primary: ['Synthwave', 'lo-fi', 'vaporwave', 'indie', 'R&B', 'trap (melodic)'],
     hunt: 'Neon grid and retro sunset, retro-futuristic cities, arcade, cassette tapes, boombox, vinyl, VHS grain, city at dusk on water, rain on a windscreen',
   },
   {
@@ -110,6 +110,16 @@ export const BOARDS: readonly Board[] = [
     genres: ['Classical & Cinematic', 'Gospel & Christian', 'Jazz, Soul & Blues', 'Country & Folk'],
     primary: ['Ambient', 'chill', 'acoustic', 'worship', 'gospel', 'jazz', 'soul', 'country', 'folk', 'Americana', 'instrumental', 'melodic house', 'melodic techno', 'emotional electronic'],
     hunt: 'Forests, mist, mountains and snow, rivers and canyons, autumn leaves, reefs from above, campfire, snowboarding and adventure, choir, piano',
+  },
+  {
+    // Only the openly melancholic styles (the owner's call of 4 Dec 2026): lo-fi, synthwave, indie, alternative R&B and emo rock stay
+    // on their boards, where the lyrics' sadness already greys and calms the pictures.
+    id: 'sad-melancholy', name: 'Sad, Melancholy & Stillness',
+    styles: ['emo trap', 'emo rap', 'sadcore', 'depressive darkness', 'doomerwave'],
+    subGenres: [], genres: [],
+    primary: ['sad trap', 'emo trap', 'emo rap', 'sad rap', 'sadcore', 'slowcore', 'doomerwave'],
+    hunt: 'Raindrops on windows, overcast skies, empty streets at night, silhouettes in fog, dim bedrooms, lone figures walking, close-ups of hands or faces in low light, grey ocean waves, deserted subway platforms',
+    owns: /^(?:(?:sad|emo) (?:trap|rap|hip-?hop)|sadcore|slowcore|depressive darkness|doomerwave)$/i,
   },
   {
     id: 'funny-memes', name: 'Memes & Funny',

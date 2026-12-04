@@ -31,6 +31,7 @@ export const BOARD_TECHNIQUES: Readonly<Record<string, { techniques: readonly Te
   'live-raw': { techniques: ['shake', 'flash', 'film', 'punch'], strength: 0.9 },
   'pop-studio': { techniques: ['punch', 'whip', 'flash', 'velocity', 'zoomout', 'glow', 'glitch'], strength: 0.9 },
   'horizon-soul': { techniques: ['glow', 'film', 'zoomout'], strength: 0.5 },
+  'sad-melancholy': { techniques: ['film', 'glow', 'zoomout'], strength: 0.45 },
 };
 
 /** The preset's take already does it: its own speed ramp, a whip, zoom or dissolve between pictures, punches, flashes, shake, glow, grain or tape. */

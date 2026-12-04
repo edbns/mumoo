@@ -133,6 +133,37 @@ test('every phonk is dealt from Block Party alone, whatever else it fits; the bo
   } finally { await server.close(); }
 });
 
+test('the openly sad styles are dealt from Sad, Melancholy & Stillness alone once it is filled; lo-fi, synthwave, alternative R&B and emo rock stay where they were', async () => {
+  const { server, boards, pack } = await load();
+  try {
+    const items = boards.BOARDS.flatMap(board => filed(board.id[0] + board.id.at(-1), board.id, 8));
+    const sad = [
+      { genre: 'Hip-Hop & Rap', subGenre: 'Trap', style: 'emo trap' },
+      { genre: 'Hip-Hop & Rap', subGenre: 'General Hip-Hop', style: 'emo rap' },
+      { genre: 'Hip-Hop & Rap', subGenre: 'General Hip-Hop', style: 'depressive darkness' },
+      { genre: 'Rock', subGenre: 'Alternative / Indie Rock', style: 'sadcore' },
+      { genre: 'Rock', subGenre: 'General Rock', style: 'doomerwave' },
+    ];
+    for (const song of sad) {
+      assert.deepEqual(boards.songCrate(song, items, 'song').map(board => board.id), ['sad-melancholy'], `${song.style}: not shared with trap's crates or any other`);
+      assert.equal(boards.soundBoard(song, 'song').id, 'sad-melancholy', song.style);
+    }
+    const withoutSad = items.filter(item => !item.boards.includes('sad-melancholy'));
+    assert.deepEqual(boards.songCrate(sad[0], withoutSad, 'song').map(board => board.id).sort(), ['luxury-flex', 'street-concrete'], 'until it is filled, emo trap keeps the trap crate');
+    assert.deepEqual(boards.songCrate(sad[3], withoutSad, 'song').map(board => board.id), ['live-raw'], 'and sadcore keeps Live & Raw');
+
+    const stays = (wanted, board) => assert.ok(boards.songCrate(wanted, items, 'song').some(entry => entry.id === board), `${wanted.style} stays on ${board}`);
+    stays({ genre: 'Hip-Hop & Rap', subGenre: 'Boom Bap / Lo-Fi', style: 'lo-fi music' }, 'night-neon');
+    stays({ genre: 'Electronic & Dance (EDM)', subGenre: 'Synthwave / Vaporwave', style: 'synthwave' }, 'night-neon');
+    stays({ genre: 'Jazz, Soul & Blues', subGenre: 'Smooth Jazz / Soul', style: 'alternative R&B' }, 'intimate-velvet');
+    stays({ genre: 'Punk', subGenre: 'General Punk', style: 'emo rock' }, 'live-raw');
+    for (const wanted of [{ genre: 'Hip-Hop & Rap', subGenre: 'Trap', style: 'trap music' }, { genre: 'Pop', subGenre: 'General Pop', style: 'sad pop' }]) {
+      assert.ok(!boards.songCrate(wanted, items, 'song').some(entry => entry.id === 'sad-melancholy'), `${wanted.style} is not dealt from the sad board`);
+    }
+    assert.ok(pack.BOARD_LEAVES_OUT['sad-melancholy'].includes('broken'), 'its shelf leaves out the loud templates');
+  } finally { await server.close(); }
+});
+
 test('Afrobeats, Amapiano, Afro house and deep house are dealt from Sunset & Coast alone; dancehall filed under Dancehall / Afrobeats stays on Block Party', async () => {
   const { server, boards } = await load();
   try {

@@ -1,7 +1,7 @@
 /** The mood boards' ids, as in `src/boards.ts` (a test keeps the two the same): what the admin may file an item in and a card may name. */
 export const BOARDS = [
   'rave-warehouse', 'sunset-coast', 'street-concrete', 'block-party', 'luxury-flex', 'night-neon',
-  'intimate-velvet', 'live-raw', 'pop-studio', 'horizon-soul', 'funny-memes', 'wild-card', 'reserve',
+  'intimate-velvet', 'live-raw', 'pop-studio', 'horizon-soul', 'sad-melancholy', 'funny-memes', 'wild-card', 'reserve',
 ];
 /** Boards merged into another (db/migrations/059): a card a browser kept from before still names the old id. */
 export const MERGED_BOARDS = {

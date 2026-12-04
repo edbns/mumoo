@@ -165,6 +165,10 @@ BOARD_SCENES = {
                      "campfire, adventure in the wild (snowboarding, a bungee jump), a choir, a piano",
                      ["a misty forest", "snowy mountains", "a river through a valley", "autumn leaves in a forest",
                       "a coral reef from above", "a person snowboarding", "a church choir", "hands playing a piano"]),
+    "sad-melancholy": ("sad, grey and still: raindrops on a window, an overcast sky, an empty street at night, a silhouette in fog, a dim "
+                       "bedroom, a lone figure walking, hands or a face close up in low light, grey ocean waves, a deserted subway platform",
+                       ["raindrops on a window", "an overcast grey sky", "an empty street at night", "a silhouette in fog",
+                        "a lone person walking", "a face in low light", "grey ocean waves", "an empty subway platform"]),
     # Kept apart from the songs' creatives (`apart` in boards.ts): chosen by what happens in it, wherever it is and in any light.
     "funny-memes": ("everyday people caught on camera, anywhere and in any light: a trick, stunt or fail on a scooter, a skateboard, a "
                     "bike or a pogo stick, in a skatepark, a street, a park or on a roof, a crash, a jump, people struggling with a job "

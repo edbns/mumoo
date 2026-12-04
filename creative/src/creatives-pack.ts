@@ -93,6 +93,7 @@ export const BOARD_LEAVES_OUT: Readonly<Record<string, readonly ShelfRow[]>> = {
   'live-raw': ['pulise', 'window', 'screenshot', 'riso', 'sideways', 'fisheye', 'collage', 'silhouette'],
   'pop-studio': ['silhouette', 'broken', 'screenshot', 'halftone', 'stutter', 'thermal', 'sideways'],
   'horizon-soul': ['broken', 'stutter', 'thermal', 'sideways', 'window', 'pulise', 'screenshot', 'riso', 'fisheye', 'halftone'],
+  'sad-melancholy': ['broken', 'stutter', 'thermal', 'sideways', 'pulise', 'screenshot', 'fisheye', 'halftone', 'bento'],
 };
 
 /** What the person's own picture is: a photo (with its cut-out), or a video or GIF. */
