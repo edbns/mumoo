@@ -1,5 +1,5 @@
 import { CheckIcon, CopyIcon, LoaderCircleIcon, Trash2Icon } from '@/components/icons';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FIELD, POPUP_FIELD } from '@/components/ui/field';
 import { ActionDialog } from '@/components/ui/action-dialog';
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,21 @@ import { leaveFor } from './site-paths';
 
 /** How long the confirmation is read before the page reloads. */
 const RELOAD_MS = 2000;
+/** How long after a code is sent before another can be asked for, as at sign-in. */
+const RESEND_SECONDS = 30;
+
+/** Seconds left until `from` (a time in ms) is `seconds` ago, counting down; 0 once it is, or with no `from`. */
+function useCountdown(from: number | null, seconds: number) {
+  const [remaining, setRemaining] = useState(0);
+  useEffect(() => {
+    const left = () => (from === null ? 0 : Math.max(0, Math.ceil((from + seconds * 1000 - Date.now()) / 1000)));
+    setRemaining(left());
+    if (from === null) return;
+    const timer = window.setInterval(() => setRemaining(left()), 250);
+    return () => window.clearInterval(timer);
+  }, [from, seconds]);
+  return remaining;
+}
 
 const Spinner = () => <LoaderCircleIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" />;
 
@@ -24,6 +39,8 @@ export default function SettingsPage() {
   const [busy, setBusy] = useState<'sending' | 'checking' | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const resendIn = useCountdown(sentAt, RESEND_SECONDS);
 
   async function run(doing: 'sending' | 'checking', work: () => Promise<void>) {
     setBusy(doing); setError(''); setNotice('');
@@ -36,7 +53,12 @@ export default function SettingsPage() {
     event.preventDefault();
     const next = email.trim();
     if (next.toLowerCase() === current.toLowerCase()) { setError('That’s already your email.'); return; }
-    void run('sending', async () => { await requestEmailChange(next); setSentTo(next); setCode(''); });
+    void run('sending', async () => { await requestEmailChange(next); setSentTo(next); setCode(''); setSentAt(Date.now()); });
+  }
+
+  function resend() {
+    if (!sentTo || resendIn > 0) return;
+    void run('sending', async () => { await requestEmailChange(sentTo); setCode(''); setSentAt(Date.now()); setNotice(`New code sent to ${sentTo}.`); });
   }
 
   function confirm(event: FormEvent) {
@@ -65,8 +87,13 @@ export default function SettingsPage() {
           <p className="m-0 text-sm text-muted-foreground">We sent a code to {sentTo}. Enter it to confirm.</p>
           <input className={`${FIELD} tracking-[0.4em]`} inputMode="numeric" autoComplete="one-time-code" autoFocus required maxLength={6} aria-label="Code from your email" placeholder="000000"
             value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} />
-          <div className="flex items-center justify-between gap-3">
-            <Button variant="secondary" size="sm" onClick={() => { setSentTo(null); setError(''); }}>Use a different email</Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => { setSentTo(null); setError(''); setNotice(''); }}>Use a different email</Button>
+              <Button variant="secondary" size="sm" className="tabular-nums" disabled={busy !== null || resendIn > 0} onClick={resend}>
+                {busy === 'sending' ? <><Spinner />Sending…</> : resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
+              </Button>
+            </div>
             <Button type="submit" disabled={busy !== null || code.length !== 6}>{busy === 'checking' ? <><Spinner />Checking…</> : 'Confirm'}</Button>
           </div>
         </form>}

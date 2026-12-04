@@ -327,7 +327,7 @@ export function MagicLinkOtpLogin({
             </div>
             <div className="flex items-center justify-between gap-3 text-xs">
               <button type="button" disabled={busy} onClick={() => { request.current += 1; pending.current = false; changeCode(""); changeStep("email"); }} className={`cursor-pointer rounded bg-transparent px-0.5 py-1.5 text-muted-foreground underline decoration-secondary underline-offset-4 hover:text-foreground disabled:opacity-50 ${FOCUS}`}>Change email</button>
-              <button data-resend type="button" disabled={remaining > 0 || busy || !onResend} onClick={() => void deliver(true)} className={`cursor-pointer rounded bg-transparent px-0.5 py-1.5 font-medium tabular-nums disabled:cursor-default disabled:text-muted-foreground ${FOCUS}`}>{currentStatus === "sending" ? "Sending…" : remaining > 0 ? `Resend in ${remaining}s` : "Resend"}</button>
+              <button data-resend type="button" disabled={remaining > 0 || busy || !onResend} onClick={() => void deliver(true)} className={`cursor-pointer rounded bg-transparent px-0.5 py-1.5 font-medium tabular-nums disabled:cursor-default disabled:text-muted-foreground ${FOCUS}`}>{currentStatus === "sending" ? "Sending…" : remaining > 0 ? `Resend code in ${remaining}s` : "Resend code"}</button>
             </div>
           </div>
         ) : (
