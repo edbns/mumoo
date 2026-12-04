@@ -62,6 +62,8 @@ const INITIAL: Composition = { sourceSha256: '', clipStartMs: 0, cues: [] };
 
 const styleOption = ({ label, family }: StyleMatch): ComboboxOption => ({ value: label, label, group: family });
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** A style as a guess names it: "house music" reads "House" (a one-word genre and the word "music"), anything else as it is. */
+const styleTitle = (name: string) => capitalised(name.replace(/^([\p{L}-]+) music$/iu, '$1'));
 const cuesOf = (words: readonly LyricWord[]) => words.map(({ text, startMs, endMs }) => ({ text, startMs, endMs }));
 
 function App() {
@@ -228,7 +230,7 @@ function App() {
   const clipAnalysis = analysisForClip(musicAnalysis, clip);
   useClipTempo(IS_ALIGNMENT_STAGING && clipValid ? accessToken : '', clip, clipAnalysis.status === 'ready' ? clipAnalysis.result : null);
   const guessTaken = styleGuess.status === 'answered' && styleGuess.answer === 'yes';
-  const known = guessTaken ? { style: styleGuess.style, label: capitalised(styleGuess.style.name), source: style ? 'corrected' as const : 'confirmed' as const }
+  const known = guessTaken ? { style: styleGuess.style, label: styleTitle(styleGuess.style.name), source: style ? 'corrected' as const : 'confirmed' as const }
     : style ? { style, label: picked!.label, source: 'creator' as const }
     : null;
     const profile: CreativeProfileV1 | null = clipValid && genreValid ? {
@@ -509,7 +511,7 @@ function App() {
       cancelLabel="Keep this song" confirmLabel="Start over" onConfirm={async () => startAfresh()} />
     {/* A guess is asked wherever the creator is when it arrives, until the creatives are shown; closing it is "not sure". */}
     <Modal open={page === 'create' && styleGuess.status === 'asking' && stage !== 'revealed' && !style} onClose={() => answerGuess('unsure')}
-      title={styleGuess.status === 'asking' ? <>Sounds like {capitalised(styleGuess.style.name)}</> : ''}
+      title={styleGuess.status === 'asking' ? <>Sounds like {styleTitle(styleGuess.style.name)}</> : ''}
       closeLabel="Maybe">
       <div className="flex items-center justify-between gap-3">
         <Button variant="secondary" onClick={() => answerGuess('unsure')}>Maybe</Button>
@@ -519,12 +521,12 @@ function App() {
     </Modal>
     {/* A check of the creator's own pick is asked on the analysis page, before anything is painted for the wrong genre; closing it keeps the pick. */}
     <Modal open={page === 'create' && styleGuess.status === 'asking' && inCreatives && stage !== 'revealed' && Boolean(style)} onClose={() => answerGuess('unsure')}
-      title={styleGuess.status === 'asking' ? <>Sounds more like {capitalised(styleGuess.style.name)}</> : ''}
+      title={styleGuess.status === 'asking' ? <>Sounds more like {styleTitle(styleGuess.style.name)}</> : ''}
       description={`You picked ${picked?.label ?? ''}. Your videos are tailored to the genre, so it’s worth getting right.`}
       closeLabel={`Keep ${picked?.label ?? ''}`}>
       <div className="flex items-center justify-between gap-3">
         <Button variant="secondary" onClick={() => answerGuess('no')}>Keep {picked?.label}</Button>
-        <Button onClick={() => answerGuess('yes')}>Switch to {styleGuess.status === 'asking' ? capitalised(styleGuess.style.name) : ''}</Button>
+        <Button onClick={() => answerGuess('yes')}>Switch to {styleGuess.status === 'asking' ? styleTitle(styleGuess.style.name) : ''}</Button>
       </div>
     </Modal>
     {/* The tray's Export opens the chosen videos page first: nothing is made, and no credit spent, until it is pressed there. */}

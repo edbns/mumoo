@@ -228,20 +228,15 @@ export function blendGuess(print, rows, ownSha256, { at = BLEND.guessAt, guardra
 
 /**
  * The style to offer instead of the creator's pick ({ style, genre, subGenre }), or null unless the brain is `at` sure of
- * another genre. With `guardrails`, a pick of house or techno the brain hears as electronic is also questioned when it is
- * `at` sure of the other. A song already kept as the pick's sub-genre (picked so before, or kept after being asked) is not
- * questioned again: its own clips are left out of the guess, so one new song that sounds like it would ask every time.
+ * another genre. A pick inside the genre the brain hears is never questioned (the owner's call of 4 Dec 2026): a producer who
+ * picked techno knows it is not house, and the house-or-techno split was never measured to the cross-genre check's bar.
+ * A song already kept as the pick's sub-genre (picked so before, or kept after being asked) is not questioned again: its own
+ * clips are left out of the guess, so one new song that sounds like it would ask every time.
  */
 export function checkPick(print, rows, ownSha256, picked, { at = BLEND.checkAt, guardrails = false, tempo = null } = {}) {
   if (rows.some(row => row.source_sha256 === ownSha256 && row.genre === picked.genre && row.sub_genre === picked.subGenre)) return null;
   const guess = blendGuess(print, rows, ownSha256, { at, guardrails, tempo });
-  if (guess && guess.genre !== picked.genre) return guess;
-  if (!guardrails || picked.genre !== ELECTRONIC || !side(picked.subGenre)) return null;
-  const { chances, songs, likeness } = genreChances(print, rows, ownSha256, BLEND, tempo);
-  if (!(chances[ELECTRONIC] >= BLEND.guessAt)) return null;
-  const split = houseOrTechno(songs, likeness, tempo);
-  const other = side(picked.subGenre) === 'house' ? 'techno' : 'house';
-  return split?.[other] >= at && split.songs[other] ? styleOf(split.songs[other]) : null;
+  return guess && guess.genre !== picked.genre ? guess : null;
 }
 
 export async function countCheckAnswer(picked, guessed, answer) {

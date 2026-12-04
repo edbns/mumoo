@@ -143,17 +143,17 @@ test('lo-fi and ambient are guessed by their words while no song of theirs is ke
   assert.equal(blendGuess(hipHop, rows.map(item => ({ ...item, print: toward(hipHop, 1) })), 'e'.repeat(64)).style, 'trap music', 'only for those two lanes');
 });
 
-test('house or techno: an electronic pick is questioned only with the guardrails on, and tempo tips an even split', () => {
+test('house or techno: an electronic pick is never questioned inside its genre, guardrails or not, and tempo tips an even split for a guess', () => {
   const techno = lane('techno');
   const rows = ['a', 'b', 'c', 'd'].map((sha, i) => row(sha, 'techno', 'Techno', toward(techno, 1, 0.1 * (i + 1)), 'Electronic & Dance (EDM)'));
   const house = { style: 'house music', genre: 'Electronic & Dance (EDM)', subGenre: 'House' };
   assert.equal(checkPick(techno, rows, 'e'.repeat(64), house), null, 'off: the same genre is never questioned');
-  assert.deepEqual(checkPick(techno, rows, 'e'.repeat(64), house, { guardrails: true }), { style: 'techno', genre: 'Electronic & Dance (EDM)', subGenre: 'Techno' });
+  assert.equal(checkPick(techno, rows, 'e'.repeat(64), house, { guardrails: true }), null, 'on: a house pick heard as techno is kept');
   assert.equal(checkPick(techno, rows, 'e'.repeat(64), { ...house, style: 'techno', subGenre: 'Techno' }, { guardrails: true }), null);
   assert.equal(checkPick(techno, rows, 'e'.repeat(64), { ...house, style: 'synthwave', subGenre: 'Synthwave / Vaporwave' }, { guardrails: true }), null, 'only house against techno');
   const keptAsHouse = [...rows, row('e', 'house music', 'House', toward(techno, 1, 0.9), 'Electronic & Dance (EDM)')];
   assert.equal(checkPick(techno, keptAsHouse, 'e'.repeat(64), house, { guardrails: true }), null, 'a song already kept as the pick is not asked again');
-  assert.ok(checkPick(techno, keptAsHouse, 'e'.repeat(64), { ...house, style: 'deep house', subGenre: 'Deep House' }, { guardrails: true }), 'another pick for it still is');
+  assert.equal(checkPick(techno, keptAsHouse, 'e'.repeat(64), { ...house, style: 'deep house', subGenre: 'Deep House' }, { guardrails: true }), null, 'nor another pick inside the genre');
 
   const between = toward(lane('house'), 0, 0);
   const even = [row('a', 'techno', 'Techno', between, 'Electronic & Dance (EDM)'), row('b', 'house music', 'House', between, 'Electronic & Dance (EDM)')];
@@ -300,7 +300,7 @@ test('"We think it sounds like…": the guess is made by the server, and only a 
   }
 });
 
-test('"Sounds more like techno": a house pick the server hears as techno at the clip\'s tempo is questioned on staging', { skip: !READY, timeout: 60000 }, async () => {
+test('a house pick the server hears as techno is kept on staging too: no "Sounds more like" inside a genre', { skip: !READY, timeout: 60000 }, async () => {
   const previous = { ...process.env };
   const realFetch = globalThis.fetch;
   Object.assign(process.env, { SITE_ID: '097cfd7a-2b9e-4b7c-9ad2-4092e6694dc5', MUMOO_BRAIN_TESTER_KEY: 'a'.repeat(40), MUMOO_MUSIC_BRIDGE_SECRET: 'b'.repeat(40) });
@@ -317,11 +317,7 @@ test('"Sounds more like techno": a house pick the server hears as techno at the 
     const ask = body => statusHandler(new Request(`${ORIGIN}/.netlify/functions/style-print-status`, {
       method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-mumoo-brain-access': token }, body: JSON.stringify({ version: 1, id: 'fc-abcdefgh1234', ...body }),
     }));
-    const heard = { style: 'Zz techno', genre: 'Electronic & Dance (EDM)', subGenre: 'Techno' };
-    assert.deepEqual(await (await ask({ guess: clip, picked })).json(), { status: 'guessed', guess: heard });
-    assert.deepEqual(await (await ask({ answer: 'yes', style: 'Zz techno', clip, picked })).json(), { status: 'waiting' });
-    const kept = await db()`select style, sub_genre, source from style_print_candidates where source_sha256 = ${clip.sourceSha256}`;
-    assert.deepEqual(kept.map(r => [r.style, r.sub_genre, r.source]), [['Zz techno', 'Techno', 'corrected']]);
+    assert.deepEqual(await (await ask({ guess: clip, picked })).json(), { status: 'guessed', guess: null }, 'with the guardrails on the pick is kept');
     process.env.ENABLE_BPM_GUARDRAILS = 'false';
     const other = { sourceSha256: randomBytes(32).toString('hex'), offsetMs: 30_000 };
     assert.deepEqual(await (await ask({ guess: other, picked })).json(), { status: 'guessed', guess: null }, 'with the guardrails off the pick is kept');
