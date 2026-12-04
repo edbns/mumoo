@@ -7,6 +7,7 @@ import '@fontsource-variable/inter';
 import '../styles/index.css';
 import { friendlyError } from '../friendly-error';
 import { MIN_SONG_MS } from '../composition';
+import { withPictureType } from '../picture-type.mjs';
 
 /**
  * The page a phone opens from a QR code on the computer: the song step's (a song or a video with it) or the creatives'
@@ -40,9 +41,11 @@ const KINDS = {
   },
 } as const;
 type Kind = keyof typeof KINDS;
+/** Files that were not sent for one reason, told once with how many: a list of app-made file names says nothing. */
+type Skipped = { reason: string; count: number };
 
 type State = { step: 'choose' } | { step: 'sending'; percent: number; count: number }
-  | { step: 'sent'; count: number; skipped: string[] } | { step: 'failed'; error: string };
+  | { step: 'sent'; count: number; skipped: Skipped[] } | { step: 'failed'; error: string };
 
 const SEND_PHASES: ProgressiveFluxPhase[] = [
   { at: 0, label: 'Getting ready' },
@@ -120,23 +123,29 @@ function Phone() {
    * exactly one file (a refused one says why); of several pictures the good ones go, and the rest are named once they are sent.
    */
   async function pick(list: FileList | null) {
-    const files = [...(list ?? [])].slice(0, most);
-    const dropped = (list?.length ?? 0) - files.length;
+    const picked = [...(list ?? [])].slice(0, most);
+    const dropped = (list?.length ?? 0) - picked.length;
     if (input.current) input.current.value = '';
-    if (!files.length) return;
-    setState({ step: 'sending', percent: 0, count: files.length });
+    if (!picked.length) return;
+    setState({ step: 'sending', percent: 0, count: picked.length });
+    const files = await Promise.all(picked.map(withPictureType));
     const checked = await Promise.all(files.map(async file => {
       const url = URL.createObjectURL(file);
       try { return { file, problem: await problemWith(kindName, file, url) }; } finally { URL.revokeObjectURL(url); }
     }));
     const good = checked.filter(item => !item.problem).map(item => item.file);
     if (!good.length) return setState({ step: 'failed', error: checked[0].problem });
-    const skipped = checked.filter(item => item.problem).map(item => `${item.file.name}: ${item.problem}`);
-    if (dropped > 0 && kindName !== 'song') skipped.push(`Only the first ${most} get sent.`);
+    const skipped: Skipped[] = [];
+    for (const { problem } of checked) {
+      if (!problem) continue;
+      const known = skipped.find(item => item.reason === problem);
+      if (known) known.count += 1; else skipped.push({ reason: problem, count: 1 });
+    }
+    if (dropped > 0 && kindName !== 'song') skipped.push({ reason: `Only the first ${most} get sent.`, count: dropped });
     await send(good, skipped);
   }
 
-  async function send(files: File[], skipped: string[]) {
+  async function send(files: File[], skipped: Skipped[]) {
     const total = files.reduce((sum, file) => sum + file.size, 0) || 1;
     setState({ step: 'sending', percent: 0, count: files.length });
     try {
@@ -176,10 +185,10 @@ function Phone() {
       </p>
     </>}
     {state.step === 'sent' && <>
-      <h1 className="m-0 text-2xl font-semibold">Sent</h1>
+      <h1 className="m-0 text-2xl font-semibold">{state.skipped.length ? `Sent ${state.count} of ${state.count + state.skipped.reduce((sum, item) => sum + item.count, 0)}` : 'Sent'}</h1>
       <p className="m-0 text-muted-foreground">{state.count > 1 ? 'They are' : 'It is'} on {state.count > 1 ? 'their' : 'its'} way to your computer. Keep going there — you can close this page.</p>
       {state.skipped.length > 0 && <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-destructive">
-        {state.skipped.map(reason => <li key={reason}>{reason}</li>)}
+        {state.skipped.map(({ reason, count }) => <li key={reason}>{count} not sent. {reason}</li>)}
       </ul>}
     </>}
     {state.step === 'failed' && <>

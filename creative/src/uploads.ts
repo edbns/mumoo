@@ -1,4 +1,5 @@
 import { accountFetch } from './account';
+import { withPictureType } from './picture-type.mjs';
 import { shrinkPhoto } from './photo-shrink';
 
 /** How many of their own pictures the shelf keeps and deals from (netlify/lib/uploads.mjs). */
@@ -95,7 +96,8 @@ async function addMotion(file: File, onProgress: (share: number) => void): Promi
  * Adds a picture. A photo is shrunk and sent in one request, a video or GIF straight to storage; in the cloud a photo is cut out
  * and a video or GIF prepared: the answer lists it as `preparing` until `listUploads` says it is ready. Resolves with the person's pictures.
  */
-export async function addUpload(file: File, onProgress: (share: number) => void = () => undefined): Promise<Upload[]> {
+export async function addUpload(picked: File, onProgress: (share: number) => void = () => undefined): Promise<Upload[]> {
+  const file = await withPictureType(picked);
   if (PHOTO_TYPES.includes(file.type)) {
     if (file.size > MAX_PHOTO_FILE_BYTES) throw new Error('That photo is bigger than 25 MB.');
     const photo = await shrinkPhoto(file);
