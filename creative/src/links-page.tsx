@@ -190,12 +190,12 @@ export default function LinksPage({ onNavigate }: { onNavigate: (page: AccountPa
         <AccountSection className="flex-1" label={published.updated_at === published.created_at ? 'Your link is live' : 'Your changes are live'}>
           <AddressLine slug={published.slug} />
           <p className="m-0 text-sm text-muted-foreground">{published.link.kind === 'artist'
-            ? 'Put it in your bio, on your socials, and under your YouTube videos. Track clicks by platform in My Smart Links.'
+            ? 'Share anywhere. Track platform clicks in My Smart Links.'
             : 'Share it anywhere. Track clicks by platform in My Smart Links.'}</p>
-          {published.link.kind !== 'artist' && <AdsNextStep published={published} onStart={() => {
-            handSong({ title: published.link.title, artist: published.link.artist, cover: published.link.cover });
+          <AdsNextStep published={published} onStart={() => {
+            if (published.link.kind !== 'artist') handSong({ title: published.link.title, artist: published.link.artist, cover: published.link.cover });
             onNavigate('create');
-          }} />}
+          }} />
         </AccountSection>
         <Button variant="secondary" className="h-[var(--control-height-md)] w-full" onClick={createAnother}>Create another smart link</Button>
       </div> : <div className="flex min-w-0 flex-col gap-4">

@@ -124,7 +124,7 @@ function LinkRow({ item, onOpen, onEdit, onDelete }: { item: Published; onOpen: 
       <Figure label="Engagement" value={views ? `${Math.round(Math.min(1, clicks / views) * 100)}%` : '–'} />
     </dl>
     <ul aria-label="Most pressed" className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-      {top.length === 0 && <li className="text-muted-foreground">No clicks yet</li>}
+      {top.length === 0 && <li className="text-center text-muted-foreground">No clicks yet</li>}
       {top.map(([service, count]) => <li key={service} className="flex items-center gap-2">
         <img src={`/logos/${service}.svg`} alt="" className="size-4 shrink-0 object-contain" />
         <span className="min-w-0 flex-1 truncate">{LABELS[service]}</span>

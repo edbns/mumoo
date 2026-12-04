@@ -223,9 +223,12 @@ test('actions are buttons, not underlined text; Media keeps one tidy bar; the st
 test('the smart link, once live: short words, the live song in the phone, and a delete popup named by the song', () => {
   const read = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
   const cta = read('smart-link-cta.tsx');
-  assert.match(cta, />Promote this release<\/p>/);
+  assert.match(cta, /'Promote this release'/);
   assert.doesNotMatch(cta, /Sparkles/);
-  assert.match(cta, /Turn “\{title\}” into beat-cut promo videos\./);
+  assert.match(cta, /Turn “\{title\}” into beat-cut videos\./);
+  assert.match(cta, /'Promote your music'/);
+  assert.match(cta, /'Turn any track into beat-cut videos\.'/);
+  assert.doesNotMatch(cta, /promo videos/);
   assert.doesNotMatch(cta, /lyric videos|in minutes|’s song|cuts for/);
   const links = read('links-page.tsx');
   assert.match(links, /Share it anywhere\. Track clicks by platform in My Smart Links\./);
