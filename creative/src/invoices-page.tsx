@@ -51,7 +51,7 @@ export default function InvoicesPage() {
       .catch(cause => setError(friendlyError(cause, 'Your invoices are unavailable right now. Try again soon.')));
   }, []);
 
-  return <AccountColumn>
+  return <AccountColumn compact>
     <AccountSection label="Invoices">
       {error && <p role="alert" className="m-0 text-sm text-destructive">{error}</p>}
       {invoices === null && !error && <div aria-hidden="true" className="flex flex-col gap-3">

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 
 /** A page of the account: one centred column, as tall as the layer, so an empty state can sit in its middle. */
-export function AccountColumn({ wide, children }: { wide?: boolean; children: ReactNode }) {
-  return <main className={`mx-auto flex w-full flex-1 flex-col gap-4 px-6 pb-24 pt-6 ${wide ? 'max-w-[1400px]' : 'max-w-[640px]'}`}>{children}</main>;
+/** `compact` leaves as little room under the column as the upload page does, so a page that fits the screen does not scroll. */
+export function AccountColumn({ wide, compact, children }: { wide?: boolean; compact?: boolean; children: ReactNode }) {
+  return <main className={`mx-auto flex w-full flex-1 flex-col gap-4 px-6 pt-6 ${compact ? 'pb-8' : 'pb-24'} ${wide ? 'max-w-[1400px]' : 'max-w-[640px]'}`}>{children}</main>;
 }
 
 /** A titled panel of the account, in the same black as the rows of the main screen. */
