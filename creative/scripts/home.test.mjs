@@ -26,7 +26,7 @@ test('the welcome page: its words, the video, the way in, and the same foot as e
   assert.match(page, /onClick=\{start\}>Make your first video free<ArrowRightIcon/);
   assert.match(page, />Sign in<\/Button>/);
   assert.match(page, /First video free, no watermark · Then from 25¢ a video · No subscription/);
-  for (const other of [page, read('legal-page.tsx'), read('pricing-page.tsx'), read('main.tsx'), read('mobile-app.tsx')]) assert.match(other, /<LegalCorner( snug=\{[^}]+\})? \/>/);
+  for (const other of [page, read('legal-page.tsx'), read('pricing-page.tsx'), read('main.tsx'), read('mobile-app.tsx')]) assert.match(other, /<LegalCorner \/>/);
   assert.match(read('legal-corner.tsx'), /<span className="text-center">© 2026 mumoo<\/span>/);
   assert.match(page, /keepReferral\(\);/);
   assert.match(page, /src="\/home\/welcome\.mp4" poster="\/home\/welcome\.jpg"/);

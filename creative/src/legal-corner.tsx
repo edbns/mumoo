@@ -79,9 +79,9 @@ export function CookieBanner() {
 /** On a phone (as wide as the CSS's `.mobile`), the status and Pricing are left out: © and the links are centred, and buying is for the computer. */
 const NOT_ON_PHONE = 'max-[740px]:hidden';
 
-export function LegalCorner({ snug }: { snug?: boolean }) {
+export function LegalCorner() {
   return <>
-    <footer className={`${snug ? '' : 'mt-auto'} grid items-center gap-y-2 px-4 pt-8 pb-5 text-[11px] text-muted-foreground/70 min-[741px]:grid-cols-[1fr_auto_1fr] sm:px-8`}>
+    <footer className="mt-auto grid items-center gap-y-2 px-4 pt-8 pb-5 text-[11px] text-muted-foreground/70 min-[741px]:grid-cols-[1fr_auto_1fr] sm:px-8">
       <div className={`flex ${NOT_ON_PHONE}`}><StatusDot /></div>
       <span className="text-center">© 2026 mumoo</span>
       <nav aria-label="Legal" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 min-[741px]:justify-end">
