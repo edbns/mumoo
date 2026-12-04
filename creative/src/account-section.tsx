@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 
 /** A page of the account: one centred column, as tall as the layer, so an empty state can sit in its middle. */
-export function AccountColumn({ wide, children }: { wide?: boolean; children: ReactNode }) {
-  return <main className={`mx-auto flex w-full flex-1 flex-col gap-4 px-6 pb-24 pt-6 ${wide ? 'max-w-[1400px]' : 'max-w-[640px]'}`}>{children}</main>;
+/** `snug` keeps the column to its content, so the footer follows straight under it. */
+export function AccountColumn({ wide, snug, children }: { wide?: boolean; snug?: boolean; children: ReactNode }) {
+  return <main className={`mx-auto flex w-full flex-col gap-4 px-6 pt-6 ${snug ? '' : 'flex-1 pb-24'} ${wide ? 'max-w-[1400px]' : 'max-w-[640px]'}`}>{children}</main>;
 }
 
 /** A titled panel of the account, in the same black as the rows of the main screen. */

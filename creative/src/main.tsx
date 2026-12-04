@@ -637,7 +637,7 @@ function App() {
       clip={clip} accessToken={accessToken} />}
 
     {page === 'create' && <main className="mobile"><h1>Open mumoo on desktop</h1><p>Use desktop to time lyrics and preview.</p></main>}
-    <LegalCorner />
+    <LegalCorner snug={page === 'transactions'} />
   </>;
 }
 

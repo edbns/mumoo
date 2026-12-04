@@ -77,7 +77,7 @@ export default function CreditUsagePage() {
     };
   }, [making]);
 
-  return <AccountColumn>
+  return <AccountColumn snug>
     <AccountSection label="Credit usage" aside={usage && <span className="text-sm">
       <span className="font-semibold tabular-nums">{usage.credits.toLocaleString()}</span>
       <span className="text-muted-foreground"> {usage.credits === 1 ? 'credit' : 'credits'} left{usage.freeVideo ? ' · first video free' : ''}</span>
