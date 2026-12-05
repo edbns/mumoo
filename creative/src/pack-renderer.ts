@@ -43,6 +43,7 @@ import { DISSOLVE_MS, TRANSITION, isPresetId, isPresetTake, presetRhythm, type P
 import { fitTreatment, playDisplay, presetFrame, presetStepMs, type PresetFrame } from './preset-motion';
 import { isCardTechnique, withTechnique, type CardTechnique } from './camera-techniques';
 import { gradeColourOnly, gradeLeaks, gradeShowsPlay, isGenreGradeId, isPixelSize, withGenreGrade, type GenreGradeId, type PixelSize } from './genre-grades';
+import { BLUR_DISSOLVE_MS, glassLook, isNightFx, type NightFx } from './night-fx';
 import { PICTURE_BODY_MS, bodyWithin, fetchFresh } from './fetch-fresh';
 import { REC_FONT, createPresetPass, type PresetPass } from './pack-preset';
 import type { TypeEmphasis, TypeFinish } from './type-finish';
@@ -134,6 +135,8 @@ export type PackRendererOpts = {
   genreGrade?: GenreGradeId;
   /** The pixel filter's block size over a graded picture. */
   pixel?: PixelSize;
+  /** A board's retro night effects (`night-fx.ts`): glass over the picture, a low frame rate, blur dissolves, cuts slowing as they end. */
+  nightFx?: NightFx;
 };
 
 /** The font families a card draws with, so each is fetched (from this site) the first time a card needs it, not before. */
@@ -366,6 +369,7 @@ export async function createPackRenderer(
         if (current.noLoop && !(current.noLoop === true && (current.reel?.length ?? 0) >= 2 && !current.oneTake)) throw new Error('Playing each clip once needs a reel of two or more.');
         if (current.colourOnly && !(current.colourOnly === true && current.genreGrade && !current.technique && current.pixel === undefined)) throw new Error('A colour-only card is a genre grade alone.');
         if (current.pixel !== undefined && !(current.genreGrade && isPixelSize(current.pixel))) throw new Error('The pixel filter goes over a graded picture.');
+        if (current.nightFx !== undefined && !(current.preset && !current.colourOnly && isNightFx(current.nightFx))) throw new Error('The night effects go over an edit preset.');
         if (current.genreGrade && (!preset || !isGenreGradeId(current.genreGrade) || cutOnly(current))) throw new Error('A genre grade colours an edit preset’s picture.');
         const presetLook = cutOnly(current) ? null : preset;
         const presetCut = presetCutOf(current);
@@ -488,7 +492,7 @@ export async function createPackRenderer(
           const at = { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed };
           const framed = presetFrame(presetLook, presetTake, at);
           const graded = current.colourOnly && current.genreGrade ? colourOnlyFrame(framed, current.genreGrade)
-            : { ...framed, look: { ...withGenreGrade(framed.look, current.genreGrade), ...(current.pixel ? { pixel: current.pixel } : {}) }, ...(!framed.rec && gradeShowsPlay(current.genreGrade) ? { rec: playDisplay(ms, seed) } : {}) };
+            : { ...framed, look: { ...withGenreGrade(framed.look, current.genreGrade), ...(current.pixel ? { pixel: current.pixel } : {}), ...(cutOnly(current) ? {} : glassLook(current.nightFx?.glass)) }, ...(!framed.rec && gradeShowsPlay(current.genreGrade) ? { rec: playDisplay(ms, seed) } : {}) };
           const techniqued = withTechnique(graded, current.technique, at);
           const moment = gradeLeaks(current.genreGrade) ? techniqued : { ...techniqued, leak: 0 };
           const fitted = style === 'treatment' ? fitTreatment(moment, current.treatment) : moment;
@@ -593,9 +597,12 @@ function presetCutOf(opts: PackRendererOpts) {
   if (!preset) return undefined;
   const take = opts.presetTake ?? '';
   // A step-printed take's frame rate is part of its look, so a look or Riso that brings only the cut plays smoothly.
-  const stepMs = cutOnly(opts) ? 0 : presetStepMs(preset, take);
+  const fx = opts.nightFx;
+  const stepMs = cutOnly(opts) ? 0 : fx?.fps ? Math.round(1000 / fx.fps) : presetStepMs(preset, take);
   const rhythm = presetRhythm(preset, take);
-  return { rhythm: opts.technique?.id === 'velocity' ? { ...rhythm, ramp: true } : rhythm, dissolveMs: TRANSITION[preset](take) === 'dissolve' ? DISSOLVE_MS : 0, stepMs };
+  const timed = opts.technique?.id === 'velocity' ? { ...rhythm, ramp: true } : fx?.slowRamp ? { ...rhythm, ramp: false, slow: true } : rhythm;
+  const dissolveMs = fx?.blurDissolve ? BLUR_DISSOLVE_MS : TRANSITION[preset](take) === 'dissolve' ? DISSOLVE_MS : 0;
+  return { rhythm: timed, dissolveMs, stepMs, ...(fx?.blurDissolve ? { dissolveBlur: true } : {}) };
 }
 
 /** Before a shelf of still cards is drawn, each at its `frame`: the pictures they show are fetched side by side (see `warmStills`). */

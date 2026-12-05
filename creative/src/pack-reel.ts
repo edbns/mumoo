@@ -5,6 +5,7 @@ import { loadMotion, motionLive, type Motion } from './pack-motion';
 import { REFERENCE_H, REFERENCE_W, references } from './pack-palette';
 import { clipMsAt, clipRateAt, planReel, segmentAt, splitReel, type ReelAsset, type ReelPin, type Segment, type Shot } from './pack-director';
 import type { PresetRhythm } from './edit-presets';
+import { DISSOLVE_BLUR_PX } from './night-fx';
 
 /**
  * A reel is a few pictures, clips and GIFs edited together by the Director (`pack-director.ts`) and drawn as one
@@ -36,7 +37,7 @@ export type Reel = Motion & {
    * Edits the reel to this music (once per music, seed and preset). Call before `seek`; the milliseconds of `seek` are then those of the song.
    * An edit preset (`edit-presets.ts`) cuts to its own rhythm, and a preset that dissolves draws the two pictures over each other for `dissolveMs`.
    */
-  direct(music: ImpactMusic | null, seed: number, durationMs: number, preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }, pins?: readonly ReelPin[], opener?: number, oneTake?: boolean, noLoop?: boolean): void;
+  direct(music: ImpactMusic | null, seed: number, durationMs: number, preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number; dissolveBlur?: boolean }, pins?: readonly ReelPin[], opener?: number, oneTake?: boolean, noLoop?: boolean): void;
   /** When each cut of the edit falls, in ms of the song (the first piece's start, 0, is not a cut). */
   cutsMs(): number[];
 };
@@ -318,7 +319,7 @@ export async function preloadReel(sources: readonly ReelSource[]): Promise<void>
 }
 
 /** How a card's reel is edited, as `Reel.direct` is given it. */
-export type ReelPlan = { music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }; pins?: readonly ReelPin[]; opener?: number; oneTake?: boolean; noLoop?: boolean };
+export type ReelPlan = { music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number; dissolveBlur?: boolean }; pins?: readonly ReelPin[]; opener?: number; oneTake?: boolean; noLoop?: boolean };
 
 /**
  * The pictures a card opens on (those of its first `OPENING_MS`, `HEAD_START_MOST` at most), read before it plays: then it starts on
@@ -413,6 +414,7 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
   let segments: Segment[] = [];
   let plannedFor = '';
   let dissolveMs = 0;
+  let dissolveBlur = false;
   let stepMs = 0;
   /** The step a step-printed take last drew: until the next, the picture already drawn is left as it is. */
   let drawnStep = '';
@@ -422,13 +424,14 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
    * Draws `shown` over the whole canvas the way a poster fills a frame, scaled up by `zoom` about the middle.
    * With `alpha` below 1 it is laid over what is already drawn (the picture it dissolves from).
    */
-  function cover(shown: CanvasImageSource & { width: number; height: number }, zoom: number, gain: number, alpha = 1) {
+  function cover(shown: CanvasImageSource & { width: number; height: number }, zoom: number, gain: number, alpha = 1, blur = 0) {
     const scale = Math.max(WIDTH / shown.width, HEIGHT / shown.height) * zoom;
     const width = shown.width * scale;
     const height = shown.height * scale;
     const left = (WIDTH - width) / 2;
     const top = (HEIGHT - height) / 2;
-    const filter = Math.abs(gain - 1) < 0.02 ? 'none' : `brightness(${gain.toFixed(3)})`;
+    const filters = [Math.abs(gain - 1) < 0.02 ? '' : `brightness(${gain.toFixed(3)})`, blur > 0.2 ? `blur(${(blur * scale).toFixed(1)}px)` : ''].filter(Boolean);
+    const filter = filters.length ? filters.join(' ') : 'none';
     if (alpha >= 1) {
       picture.context.fillStyle = '#000';
       picture.context.fillRect(0, 0, WIDTH, HEIGHT);
@@ -441,7 +444,7 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
   }
 
   /** One piece of the edit as it looks at `ms` of the song, drawn at `alpha` over what is there. Answers how the picture drawn is brightened. */
-  async function draw(segment: Segment, ms: number, alpha: number): Promise<Exposure> {
+  async function draw(segment: Segment, ms: number, alpha: number, blur = 0): Promise<Exposure> {
     const source = linked(sources[segment.asset]);
     if (preview && source.kind === 'clip' && source.poster) {
       // On the shelf a clip is read only for the card that plays, and the card does not wait for it: until its first frame is in, its poster is shown.
@@ -451,14 +454,14 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
       if (clip?.kind === 'clip') {
         await clip.motion.seek(clipMsAt(segment, ms), clipRateAt(segment, ms));
         if (clip.motion.ready()) {
-          cover(clip.motion.texture.source.resource as HTMLCanvasElement, 1, clip.gain ?? 1, alpha);
+          cover(clip.motion.texture.source.resource as HTMLCanvasElement, 1, clip.gain ?? 1, alpha, blur);
           return clip;
         }
       }
       const still = await stillOf(source).catch(() => null);
       if (still) {
         const exposure = exposures.get(reelKey(source)) ?? still;
-        cover(still.image, 1, exposure.gain, alpha);
+        cover(still.image, 1, exposure.gain, alpha, blur);
         return exposure;
       }
     }
@@ -467,10 +470,10 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
       const length = Math.max(1, segment.endMs - segment.atMs);
       const along = Math.min(1, Math.max(0, (ms - segment.atMs) / length));
       const [from, to] = segment.zoom;
-      cover(loaded.image, from + (to - from) * along, loaded.gain ?? 1, alpha);
+      cover(loaded.image, from + (to - from) * along, loaded.gain ?? 1, alpha, blur);
     } else {
       await loaded.motion.seek(clipMsAt(segment, ms), clipRateAt(segment, ms));
-      cover(loaded.motion.texture.source.resource as HTMLCanvasElement, 1, loaded.gain ?? 1, alpha);
+      cover(loaded.motion.texture.source.resource as HTMLCanvasElement, 1, loaded.gain ?? 1, alpha, blur);
     }
     return loaded;
   }
@@ -484,6 +487,7 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
       segments = planReel(assets, music, seed, durationMs, preset?.rhythm, pins, opener, oneTake, noLoop);
       if (split?.lane) segments = splitReel(segments, split.of)[split.lane];
       dissolveMs = preset?.dissolveMs ?? 0;
+      dissolveBlur = Boolean(preset?.dissolveBlur);
       stepMs = preset?.stepMs ?? 0;
       drawnStep = '';
       plannedFor = key;
@@ -499,8 +503,11 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
       const step = `${at}|${shownMs}`;
       if (stepMs <= 0 || fading || step !== drawnStep) {
         // A dissolve draws the picture it leaves first, then this one over it, more of it each frame.
-        if (fading) await draw(fading, ms, 1);
-        const loaded = await draw(segment, shownMs, fading ? Math.max(0, (ms - segment.atMs) / dissolveMs) : 1);
+        const through = fading ? Math.max(0, (ms - segment.atMs) / dissolveMs) : 1;
+        // A blur dissolve: both pictures soften as one gives way to the other, softest halfway.
+        const blur = fading && dissolveBlur ? DISSOLVE_BLUR_PX * Math.sin(Math.PI * Math.min(1, through)) : 0;
+        if (fading) await draw(fading, ms, 1, blur);
+        const loaded = await draw(segment, shownMs, through, blur);
         const reference = loaded.reference;
         if (reference) references.set(texture, { key: reelKey(sources[segment.asset]), canvas: reference });
         pictureSource.update();

@@ -110,7 +110,11 @@ export const FIXED_FACES: Record<string, { weight: number; italic: boolean; cuts
     weight: 800, italic: false, cuts: [{ weight: 700, italic: false }, { weight: 600, italic: false }],
     load: () => Promise.all([import('@fontsource/tiktok-sans/latin-800.css'), import('@fontsource/tiktok-sans/latin-700.css'), import('@fontsource/tiktok-sans/latin-600.css')]),
   },
-  'Arimo': { weight: 400, italic: false, load: () => import('@fontsource/arimo/latin-400.css') },
+  /** Brat's face, and Retro's subtitles in its bold italic. */
+  'Arimo': {
+    weight: 400, italic: false, cuts: [{ weight: 700, italic: true }],
+    load: () => Promise.all([import('@fontsource/arimo/latin-400.css'), import('@fontsource/arimo/latin-700-italic.css')]),
+  },
   'JetBrains Mono': { weight: 800, italic: false, load: () => import('@fontsource/jetbrains-mono/latin-800.css') },
   'Instrument Serif': {
     weight: 400, italic: false, cuts: [{ weight: 400, italic: true }],

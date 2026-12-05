@@ -14,6 +14,8 @@
  *  scramble   monospace capitals that decode letter by letter, splitting red and cyan on the beat
  *  blur       each word comes into focus out of a blur
  *  swap       the line holds the middle of the screen and is set in another face on every beat
+ *  neon       a script neon sign: each word's tube flickers on as it is sung, white-hot in a pink glow; the unsung tubes stay dark
+ *  retro      a VHS subtitle: yellow bold italic with a black edge, low on the screen; the line comes up whole
  */
 import { BlurFilter, Container, Graphics, Text, type TextStyleOptions } from 'pixi.js';
 import { HEIGHT, WIDTH } from './composition';
@@ -28,6 +30,13 @@ const RED_EDGE = '#140203';
 const BONE = '#ECE4D3';
 const WARM = '#F3EBDD';
 const SCRAMBLE_GLYPHS = '#%&@$*+=/<>01ABXZ';
+const NEON_TUBE = '#FF3FA4';
+const NEON_CORE = '#FFE9F5';
+const NEON_DARK = '#5A1F3D';
+const RETRO_YELLOW = '#FFE14D';
+/** How long a neon word's tube flickers before it holds, and how often it may change in that time. */
+const NEON_FLICKER_MS = 300;
+const NEON_FLICKER_STEP_MS = 45;
 
 type Face = { family: string; weight?: '800'; italic?: true; letters: 'upper' | 'lower' | 'natural'; size: number; narrow?: true };
 
@@ -52,6 +61,8 @@ export const LOCKED_FAMILIES: Record<LockedStyle, readonly string[]> = {
   elegant: ['Instrument Serif'],
   scramble: ['JetBrains Mono'],
   blur: ['TikTok Sans'],
+  neon: ['Pacifico'],
+  retro: ['Arimo'],
   swap: [...new Set(SWAP_FACES.map(face => face.family))],
 };
 
@@ -112,6 +123,10 @@ export function createPresetPainter(): PresetPainter {
   // Filters are kept and reused frame after frame; only their strength changes.
   const softBlur = new BlurFilter({ strength: 2.7, quality: 3 });
   const bleedBlur = new BlurFilter({ strength: 4.2, quality: 3 });
+  const neonWide = new BlurFilter({ strength: 26, quality: 4 });
+  const neonNear = new BlurFilter({ strength: 7, quality: 3 });
+  neonWide.blendMode = 'add';
+  neonNear.blendMode = 'add';
   const focus = new Map<number, BlurFilter>();
   const focusAt = (i: number) => {
     let filter = focus.get(i);
@@ -296,6 +311,59 @@ export function createPresetPainter(): PresetPainter {
         });
         break;
       }
+      case 'neon': {
+        // A tube flickers on: off now and then at first, holding on more each step, steady after NEON_FLICKER_MS.
+        const lit = (i: number) => {
+          const t = age(i);
+          if (t < 0) return 0;
+          if (t >= NEON_FLICKER_MS) return 1;
+          return hash01(frame.seed, i, Math.floor(t / NEON_FLICKER_STEP_MS), 7) < 0.35 + 0.65 * (t / NEON_FLICKER_MS) ? 1 : 0.2;
+        };
+        const tube = (i: number, size: number, fill: string, edge?: string) => word(words[i].text, {
+          fontFamily: 'Pacifico', fontWeight: '400', fontSize: size, fill, ...(edge ? { stroke: { color: edge, width: size * 0.045, join: 'round' as const } } : {}),
+        });
+        const laid = lay(words.length, (i, size) => tube(i, size, over ? NEON_CORE : frame.ink, over ? NEON_TUBE : undefined),
+          { size: WIDTH * 0.1, gap: 0.26, row: 1.3, maxWidth: WIDTH * 0.84, maxRows: 4 });
+        if (over) {
+          for (const [blur, strength] of [[neonWide, 0.9], [neonNear, 0.85]] as const) {
+            const halo = new Container();
+            halo.filters = [blur];
+            laid.pieces.forEach((_, i) => {
+              const on = lit(i);
+              if (on <= 0) return;
+              const light = tube(i, laid.size, NEON_TUBE, NEON_TUBE);
+              light.position.set(laid.spots[i].x, laid.spots[i].y);
+              light.alpha = on * strength;
+              halo.addChild(light);
+            });
+            group.addChild(halo);
+          }
+        }
+        place(laid, (piece, i) => {
+          const on = lit(i);
+          if (on <= 0) {
+            if (!over) piece.alpha = 0.3;
+            else {
+              const dark = tube(i, laid.size, NEON_DARK, NEON_DARK);
+              dark.alpha = 0.6;
+              dark.position.set(laid.spots[i].x, laid.spots[i].y);
+              group.addChild(dark);
+              return false;
+            }
+          } else piece.alpha = on;
+          return true;
+        });
+        break;
+      }
+      case 'retro': {
+        const laid = lay(words.length, (i, size) => word(words[i].text, {
+          fontFamily: 'Arimo', fontWeight: '700', fontStyle: 'italic', fontSize: size, fill: over ? RETRO_YELLOW : frame.ink,
+          ...(over ? { stroke: { color: '#000000', width: size * 0.15, join: 'round' as const } } : {}), ...shade(0.55, 2, 5),
+        }), { size: WIDTH * 0.064, gap: 0.27, row: 1.22, maxWidth: WIDTH * 0.84, maxRows: 3 });
+        group.position.set(WIDTH / 2, HEIGHT * 0.79);
+        place(laid, () => frame.ms >= lineStart);
+        break;
+      }
       case 'swap': {
         // A song with no beat grid still swaps, on each word as it is sung.
         const turn = frame.beatIndex > 0 ? frame.beatIndex : Math.max(0, active);
@@ -315,6 +383,8 @@ export function createPresetPainter(): PresetPainter {
     destroy() {
       softBlur.destroy();
       bleedBlur.destroy();
+      neonWide.destroy();
+      neonNear.destroy();
       for (const filter of focus.values()) filter.destroy();
       focus.clear();
     },

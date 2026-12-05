@@ -53,6 +53,10 @@ export type PresetLook = {
   sparkle?: number;
   /** A pixel filter: the picture in square blocks this many pixels wide (of the 1080), on a faint grid, in fewer colours. */
   pixel?: number;
+  /** Glass in front of the lens (night-fx.ts): raindrops bending the picture, out-of-focus discs of its lights, rainbow prism edges. */
+  rain?: number;
+  bokeh?: number;
+  prism?: number;
 };
 
 /** The camera and the moment's effects. Shift is in shares of the frame, rotation in radians, blur in shares of the frame. */

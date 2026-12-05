@@ -27,7 +27,8 @@ export const BOARD_TECHNIQUES: Readonly<Record<string, { techniques: readonly Te
   'block-party': { techniques: ['punch', 'whip', 'velocity', 'flash', 'shake', 'glitch'], strength: 1 },
   'luxury-flex': { techniques: ['velocity', 'whip', 'glow', 'zoomout', 'trails'], strength: 0.8 },
   // No film: its light leak sweeping across the picture is not this board's (the owner's call of 5 Dec 2026).
-  'night-neon': { techniques: ['tape', 'glow', 'trails', 'punch'], strength: 0.7 },
+  // Whip pans between pictures (the owner's list of 5 Dec 2026); a card that whips has no blur dissolve (night-fx.ts).
+  'night-neon': { techniques: ['tape', 'glow', 'trails', 'punch', 'whip'], strength: 0.7 },
   'intimate-velvet': { techniques: ['glow', 'film', 'zoomout'], strength: 0.6 },
   'live-raw': { techniques: ['shake', 'flash', 'film', 'punch', 'glitch', 'trails'], strength: 0.9 },
   'pop-studio': { techniques: ['punch', 'whip', 'flash', 'velocity', 'zoomout', 'glow', 'glitch'], strength: 0.9 },

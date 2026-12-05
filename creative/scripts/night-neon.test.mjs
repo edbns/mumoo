@@ -17,6 +17,8 @@ const boards = await server.ssrLoadModule('/src/boards.ts');
 const presets = await server.ssrLoadModule('/src/edit-presets.ts');
 const grades = await server.ssrLoadModule('/src/genre-grades.ts');
 const techniques = await server.ssrLoadModule('/src/camera-techniques.ts');
+const nightFx = await server.ssrLoadModule('/src/night-fx.ts');
+const types = await server.ssrLoadModule('/src/type-styles.ts');
 await server.close();
 
 test('one take: the first clip plays the whole card with no cut, from its first shot, and loops when shorter', () => {
@@ -137,6 +139,9 @@ test('without looping: a clip shorter than its cut ends it, and the next clip ta
 test('Night Drive, Neon & Lo-Fi: eight templates for synthwave with Plain on every page, never Club Pulse, Film or a light leak; fewer loops', () => {
   const ids = (board, style) => pack.rowsFor(false, null, board, style).map(def => def.id);
   assert.equal(ids('night-neon', 'synthwave').length, 8, ids('night-neon', 'synthwave').join(','));
+  for (const style of ['synthwave', 'vaporwave', 'chillsynth', 'outrun', 'darksynth', 'Synthwave / Vaporwave', 'chillwave', 'lofi hip-hop', 'lo-fi house', 'vaportrap', 'melodic trap']) {
+    for (const noLyrics of [false, true]) for (const own of [null, 'photo', 'motion']) assert.ok(pack.rowsFor(noLyrics, own, 'night-neon', style).length >= 8, `${style} ${noLyrics} ${own}: a full page`);
+  }
   assert.ok(ids('night-neon', 'lofi hip-hop').length >= 8);
   assert.ok(ids('night-neon', 'synthwave').includes('plain'));
   assert.ok(pack.SHELF_ROWS.find(def => def.id === 'plain').everyPage);
@@ -203,6 +208,18 @@ const cases = [
   [card({ reel: [one, one], genreGrade: 'neon', colourOnly: true }), true],
   [card({ reel: [one, one], colourOnly: true }), false],
   [card({ reel: [one, one], genreGrade: 'neon', colourOnly: true, pixel: 14 }), false],
+  [card({ reel: [one, one], genreGrade: 'neon', nightFx: { glass: 'rain', fps: 12, blurDissolve: true, slowRamp: true } }), true],
+  [card({ reel: [one, one], nightFx: { slowRamp: true } }), true],
+  [card({ reel: [one, one], nightFx: {} }), false],
+  [card({ reel: [one, one], nightFx: { glass: 'snow' } }), false],
+  [card({ reel: [one, one], nightFx: { fps: 24 } }), false],
+  [card({ reel: [one, one], nightFx: { fps: true } }), false],
+  [card({ reel: [one, one], nightFx: { slowRamp: false } }), false],
+  [card({ reel: [one, one], nightFx: { glass: 'prism', speed: 2 } }), false],
+  [card({ reel: [one, one], genreGrade: 'neon', colourOnly: true, nightFx: { glass: 'bokeh' } }), false],
+  [card({ reel: [one, one], preset: undefined, presetTake: undefined, nightFx: { glass: 'bokeh' } }), false],
+  [card({ reel: [one, one], typeStyle: 'neon' }), true],
+  [card({ reel: [one, one], typeStyle: 'retro' }), true],
   [card({ reel: [one] }), false],
   [card({ reel: [one, one], oneTake: true }), false],
   [card({ reel: [{ kind: 'photo', url: R2 }], oneTake: true }), false],
@@ -215,4 +232,68 @@ test('the worker takes one clip alone only as one take, and the new grades', { s
   const run = spawnSync('python3', ['-c', PROGRAM], { cwd: fileURLToPath(new URL('../../audio-intelligence/', import.meta.url)), input: JSON.stringify(cases.map(([opts]) => opts)), encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), cases.map(([, accepted]) => accepted));
+});
+
+test('Night Drive, Neon & Lo-Fi: neon, VHS-subtitle and blur-in lyrics; rain, bokeh and prism glass, low frame rates, blur dissolves, whips and slow-downs', () => {
+  assert.ok(!types.DEALT_STYLES.includes('neon') && !types.DEALT_STYLES.includes('retro'), 'only this board deals them');
+  assert.deepEqual(pack.BOARD_TYPE_STYLES['night-neon'], ['neon', 'retro', 'blur']);
+  assert.ok(techniques.BOARD_TECHNIQUES['night-neon'].techniques.includes('whip'));
+  const styles = new Set();
+  const fx = { glass: new Set(), fps: new Set(), blurDissolve: 0, slowRamp: 0, cards: 0 };
+  for (let song = 0; song < 6; song++) {
+    for (const row of ['photography', 'triptych', 'grain', 'frame', 'fisheye', 'bento', 'double', 'plain']) {
+      for (const slot of pack.recommendRow(row, profile(String(song).repeat(64)), 0, [], LIBRARY)) {
+        if (row === 'plain') {
+          assert.equal(slot.nightFx, undefined, 'Plain is the colour alone');
+          assert.ok(!['neon', 'retro'].includes(slot.typeStyle), 'Plain keeps the lane\'s type');
+          continue;
+        }
+        if (slot.typeStyle) {
+          assert.ok(['neon', 'retro', 'blur'].includes(slot.typeStyle), `${row}: ${slot.typeStyle}`);
+          styles.add(slot.typeStyle);
+        }
+        fx.cards += 1;
+        if (!slot.nightFx) continue;
+        assert.ok(nightFx.isNightFx(slot.nightFx), JSON.stringify(slot.nightFx));
+        if (slot.nightFx.glass) fx.glass.add(slot.nightFx.glass);
+        if (slot.nightFx.fps) fx.fps.add(slot.nightFx.fps);
+        if (slot.nightFx.glass || slot.nightFx.fps) assert.ok(slot.genreGrade, 'glass and frame rate go over a graded picture');
+        if (slot.nightFx.blurDissolve) {
+          fx.blurDissolve += 1;
+          assert.notEqual(slot.technique?.id, 'whip', 'a whip card has no dissolve');
+        }
+        if (slot.nightFx.slowRamp) fx.slowRamp += 1;
+      }
+    }
+  }
+  assert.deepEqual([...styles].sort(), ['blur', 'neon', 'retro']);
+  assert.deepEqual([...fx.glass].sort(), ['bokeh', 'prism', 'rain']);
+  assert.ok(fx.fps.size >= 2, [...fx.fps].join(','));
+  assert.ok(fx.blurDissolve > fx.cards / 8 && fx.blurDissolve < fx.cards / 1.5, `${fx.blurDissolve} of ${fx.cards}`);
+  assert.ok(fx.slowRamp > fx.cards / 8 && fx.slowRamp < fx.cards / 1.5, `${fx.slowRamp} of ${fx.cards}`);
+  const other = { ...profile('b'.repeat(64)), creator: { primaryGenre: { value: 'Hip-Hop & Rap', source: 'creator' }, subGenre: { value: 'Trap', source: 'creator' }, style: { value: 'trap music', name: 'trap music', source: 'creator' } } };
+  for (const slot of pack.recommendRow('photography', other, 0, [], LIBRARY)) {
+    assert.equal(slot.nightFx, undefined, 'another board has none');
+    assert.ok(!['neon', 'retro'].includes(slot.typeStyle));
+  }
+});
+
+test('a slow-down cut plays at speed, then slows to under half speed at its cut; a blur dissolve is slower than a plain one', () => {
+  const rhythm = { on: 'beats', minMs: 1000, maxMs: 2000, slow: true };
+  const beats = Array.from({ length: 30 }, (_, i) => i * 500);
+  const music = { beatsMs: beats, energy: [{ timeMs: 0, rms: 0.2 }] };
+  const assets = [{ kind: 'clip', shots: [[0, 20000]] }, { kind: 'clip', shots: [[0, 20000]] }];
+  const segments = director.planReel(assets, music, 3, 15000, rhythm);
+  const slowed = segments.filter(segment => segment.slow);
+  assert.ok(slowed.length >= 2, 'long cuts slow down');
+  for (const segment of slowed) {
+    const length = segment.endMs - segment.atMs;
+    assert.equal(director.clipRateAt(segment, segment.atMs + length * 0.25), 1, 'at speed first');
+    assert.ok(Math.abs(director.clipRateAt(segment, segment.endMs - 1) - 0.4) < 0.01, 'slowest at the cut');
+    const at = t => director.clipMsAt(segment, segment.atMs + t) - director.clipMsAt(segment, segment.atMs);
+    assert.ok(Math.abs(at(length) - length * 0.85) < 2, `${at(length)} of ${length}`);
+    for (let t = 10; t < length; t += 10) assert.ok(at(t) > at(t - 10), 'never goes back');
+  }
+  assert.ok(!director.planReel(assets, music, 3, 15000, { ...rhythm, slow: false }).some(segment => segment.slow));
+  assert.ok(nightFx.BLUR_DISSOLVE_MS > presets.DISSOLVE_MS);
 });

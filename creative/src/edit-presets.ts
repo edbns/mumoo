@@ -25,6 +25,8 @@ export type PresetRhythm = Cutting & {
   fastAfterDrop?: boolean;
   /** A velocity edit: each clip snaps in fast on the hit, then plays at speed (`clipMsAt`). */
   ramp?: boolean;
+  /** Each clip plays at speed, then slows down towards its cut (`clipMsAt`). */
+  slow?: boolean;
 };
 
 export type PresetTransition = 'cut' | 'dissolve' | 'whip' | 'zoom';

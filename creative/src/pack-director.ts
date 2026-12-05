@@ -31,6 +31,8 @@ export type Segment = {
   zoom: readonly [from: number, to: number];
   /** Clips of a velocity edit: the clip snaps in fast on the cut, then plays at speed (`rampedMs`). */
   ramp?: boolean;
+  /** Clips of a slow-down edit: the clip plays at speed, then slows towards the cut (`slowedMs`). */
+  slow?: boolean;
 };
 
 export type DirectorMusic = {
@@ -381,13 +383,13 @@ function endsWithPieces(planned: readonly Segment[], assets: readonly ReelAsset[
     for (;;) {
       const left = now.pieceEndMs - now.fromMs;
       const length = now.endMs - now.atMs;
-      const played = now.ramp ? rampedMs(length, length) : length;
+      const played = playedMs(now, length);
       if (now.pieceEndMs <= now.startMs || left <= 0 || played <= left + 1) {
         out.push(now);
         break;
       }
       const cut = now.atMs + left;
-      out.push({ ...now, endMs: cut, ramp: false });
+      out.push({ ...now, endMs: cut, ramp: false, slow: false });
       const others = clips.filter(index => index !== now.asset);
       const from = others.length ? others : clips;
       const asset = from[turn % from.length];
@@ -473,7 +475,8 @@ function cutReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed
       }
       picked.used = choice + 1;
       const [startMs, pieceEndMs] = all[choice];
-      segments.push({ atMs, endMs, asset, startMs, pieceEndMs, fromMs: startMs, zoom: [1, 1], ...(rhythm?.ramp && driveBend(music?.drive).ramp ? { ramp: true } : {}) });
+      const ramp = rhythm?.ramp && driveBend(music?.drive).ramp;
+      segments.push({ atMs, endMs, asset, startMs, pieceEndMs, fromMs: startMs, zoom: [1, 1], ...(ramp ? { ramp: true } : rhythm?.slow && length >= SLOW_MIN_MS ? { slow: true } : {}) });
     } else {
       segments.push({ atMs, endMs, asset, startMs: 0, pieceEndMs: 0, fromMs: 0, zoom: k % 2 === 0 ? [1, 1.12] : [1.12, 1] });
     }
@@ -548,7 +551,7 @@ function loopBack(segments: Segment[]) {
   const open = segments[0];
   const end = segments[segments.length - 1];
   const lead = end.endMs - end.atMs;
-  const openLength = (open.endMs - open.atMs) * (open.ramp ? RAMP_FAST : 1);
+  const openLength = open.ramp ? (open.endMs - open.atMs) * RAMP_FAST : playedMs(open, open.endMs - open.atMs);
   if (open.pieceEndMs - open.startMs < lead + openLength || segments[segments.length - 2].asset === open.asset) return;
   open.fromMs = open.startMs + lead;
   segments[segments.length - 1] = { atMs: end.atMs, endMs: end.endMs, asset: open.asset, startMs: open.startMs, pieceEndMs: open.pieceEndMs, fromMs: open.startMs, zoom: [1, 1] };
@@ -601,14 +604,42 @@ export function rampRate(t: number, lengthMs: number): number {
   return t < rampHead(lengthMs) ? RAMP_FAST : 1;
 }
 
+/**
+ * A slow-down edit: a cut of at least `SLOW_MIN_MS` plays at speed for its first half, then slows evenly to `SLOW_TO` of real time at the
+ * cut. Below real time a clip has fewer frames than the edit shows, which this board's low frame rates and tape looks carry.
+ */
+const SLOW_MIN_MS = 900;
+const SLOW_TO = 0.4;
+
+/** How much of its clip a slow-down cut `lengthMs` long has played `t` ms in. */
+export function slowedMs(t: number, lengthMs: number): number {
+  const head = lengthMs / 2;
+  if (t <= head) return t;
+  const u = Math.min(t, lengthMs) - head;
+  return head + u - ((1 - SLOW_TO) / 2) * (u * u) / (lengthMs - head) + Math.max(0, t - lengthMs) * SLOW_TO;
+}
+
+/** How fast a slow-down cut `lengthMs` long plays its clip `t` ms in. */
+export function slowRate(t: number, lengthMs: number): number {
+  const head = lengthMs / 2;
+  return t <= head ? 1 : 1 - (1 - SLOW_TO) * Math.min(1, (t - head) / (lengthMs - head));
+}
+
+/** How much of its clip a segment has played `t` ms into it. */
+function playedMs(segment: Segment, t: number): number {
+  const length = Math.max(1, segment.endMs - segment.atMs);
+  return segment.ramp ? rampedMs(t, length) : segment.slow ? slowedMs(t, length) : t;
+}
+
 /** How fast a segment plays its clip at `ms` of the song, so a playing video can be run at that speed instead of being sought. */
 export function clipRateAt(segment: Segment, ms: number): number {
-  return segment.ramp ? rampRate(ms - segment.atMs, Math.max(1, segment.endMs - segment.atMs)) : 1;
+  const length = Math.max(1, segment.endMs - segment.atMs);
+  return segment.ramp ? rampRate(ms - segment.atMs, length) : segment.slow ? slowRate(ms - segment.atMs, length) : 1;
 }
 
 /** Where in its clip a segment plays at `ms` of the song. A piece shorter than its cut loops. */
 export function clipMsAt(segment: Segment, ms: number): number {
   const length = Math.max(1, segment.pieceEndMs - segment.startMs);
-  const played = segment.ramp ? rampedMs(ms - segment.atMs, Math.max(1, segment.endMs - segment.atMs)) : ms - segment.atMs;
+  const played = playedMs(segment, ms - segment.atMs);
   return segment.startMs + ((segment.fromMs - segment.startMs + played) % length);
 }

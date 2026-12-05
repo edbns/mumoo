@@ -84,6 +84,9 @@ uniform float uFlB;
 uniform float uTrails;
 uniform float uSparkle;
 uniform float uPixel;
+uniform float uRain;
+uniform float uBokeh;
+uniform float uPrism;
 uniform float uGlitch;
 uniform float uGlitchK;
 uniform float uGlitchAt;
@@ -139,6 +142,42 @@ float twinkle(vec2 d, float r) {
   return axes + diagonal * 0.6 + exp(-length(d) * 180.0) * 1.5;
 }
 
+/** A colour of the rainbow, k in 0..1 going round it. */
+vec3 hue(float k) { return clamp(abs(fract(k + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+
+/**
+ * Raindrops on the glass at n: how far each bends the picture seen through it (xy, shares of the width) and how much of a drop is here
+ * (z). Still drops of two sizes, each a small lens showing the picture behind it turned over; a few run down, leaving a wet trail.
+ */
+vec3 rain(vec2 n) {
+  vec2 p = n * vec2(1.0, uAspect);
+  vec3 drop = vec3(0.0);
+  for (int layer = 0; layer < 2; layer++) {
+    float size = layer == 0 ? 0.055 : 0.1;
+    vec2 at = p / size;
+    vec2 cell = floor(at);
+    if (hash(cell + float(layer) * 17.0 + uSeed * 3.0) < 0.55) continue;
+    vec2 middle = cell + 0.3 + 0.4 * vec2(hash(cell * 1.3 + 4.1), hash(cell * 2.7 + 1.9));
+    float r = 0.12 + 0.16 * hash(cell * 3.1 + 7.7);
+    vec2 d = (at - middle) / r * vec2(1.0, 0.88);
+    float q = dot(d, d);
+    if (q < 1.0) drop = vec3(-d * r * size * 2.2, max(drop.z, 1.0 - smoothstep(0.75, 1.0, q)));
+  }
+  float lane = 0.085;
+  float column = floor(p.x / lane);
+  if (hash(vec2(column, 5.3) + uSeed) > 0.62) {
+    float speed = 0.1 + 0.18 * hash(vec2(column, 9.1));
+    float y = fract(hash(vec2(column, 2.2)) + uTime * speed) * (uAspect + 0.3) - 0.15;
+    float x = (column + 0.3 + 0.4 * hash(vec2(column, 1.1))) * lane + 0.003 * sin(p.y * 38.0 + column);
+    vec2 d = (p - vec2(x, y)) / vec2(0.011, 0.015);
+    float q = dot(d, d);
+    if (q < 1.0) drop = vec3(-d * 0.018, 1.0 - smoothstep(0.75, 1.0, q));
+    float behind = y - p.y;
+    if (behind > 0.0 && behind < 0.22) drop.z = max(drop.z, (1.0 - behind / 0.22) * (1.0 - smoothstep(0.0015, 0.004, abs(p.x - x))) * 0.6);
+  }
+  return drop;
+}
+
 void main(void) {
   vec2 n = vTextureCoord / frameMax();
   vec2 grid = vec2(1080.0, 1920.0) / max(uPixel, 1.0);
@@ -183,6 +222,11 @@ void main(void) {
     }
   }
   vec2 s = camera(m) + vec2(dx, (hash(vec2(frame, 3.7)) - 0.5) * 0.003 * uWarble);
+  vec3 wet = vec3(0.0);
+  if (uRain > 0.0) {
+    wet = rain(block);
+    s += wet.xy * vec2(1.0, 1.0 / uAspect) * uRain;
+  }
 
   vec3 c;
   float zoomBlur = uZoomBlur + uPulse * 0.018;
@@ -215,6 +259,65 @@ void main(void) {
     vec2 o = vec2(uChroma / 1080.0, 0.0);
     c.r = mix(c.r, pick(s + o).r, 0.85);
     c.b = mix(c.b, pick(s - o).b, 0.85);
+  }
+  if (uRain > 0.0) {
+    // Between the drops the glass is misted, the picture behind it soft; each drop is clear, and darker round its rim.
+    vec3 fog = vec3(0.0);
+    for (int i = 0; i < 6; i++) {
+      float a = float(i) * 1.0472;
+      fog += pick(s + vec2(cos(a), sin(a) / uAspect) * 0.007);
+    }
+    fog = (fog / 6.0 + c) * 0.5;
+    c = mix(mix(c, fog, 0.75 * uRain), c * 1.08, wet.z);
+    c *= 1.0 - 0.9 * wet.z * (1.0 - wet.z) * uRain;
+  }
+  if (uBokeh > 0.0) {
+    // Out-of-focus lights: soft discs in the colours of the picture's bright parts, drifting slowly up, each brighter at its rim.
+    float size = 0.17;
+    vec2 at = block * vec2(1.0, uAspect) / size + vec2(0.0, uTime * 0.06);
+    vec2 home = floor(at);
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 cell = home + vec2(float(x), float(y));
+        if (hash(cell * 1.9 + uSeed) < 0.35) continue;
+        vec2 middle = cell + vec2(hash(cell * 1.7 + 3.3), hash(cell * 2.9 + 1.1));
+        float r = 0.28 + 0.3 * hash(cell * 4.3 + 0.7);
+        // The disc is the brightest light anywhere under it, thrown out of focus: five points across it are read, the brightest kept.
+        vec2 seen = (middle - vec2(0.0, uTime * 0.06)) * size / vec2(1.0, uAspect);
+        vec2 reach = vec2(r * size * 0.6, r * size * 0.6 / uAspect);
+        vec3 light = pick(camera(seen));
+        for (int k = 0; k < 4; k++) {
+          float a = float(k) * 1.5708 + 0.6;
+          vec3 near = pick(camera(seen + vec2(cos(a), sin(a)) * reach));
+          if (dot(near, vec3(0.299, 0.587, 0.114)) > dot(light, vec3(0.299, 0.587, 0.114))) light = near;
+        }
+        float bright = max(light.r, max(light.g, light.b));
+        // Lights, not a bright sky: a disc needs a strong colour that is also bright.
+        float on = smoothstep(0.4, 0.8, bright) * smoothstep(0.15, 0.4, dot(light, vec3(0.299, 0.587, 0.114)));
+        if (on <= 0.0) continue;
+        float d = length(at - middle);
+        float disc = 1.0 - smoothstep(r * 0.86, r, d);
+        float rim = smoothstep(r * 0.6, r * 0.95, d) * disc;
+        c += light / max(bright, 0.05) * (disc * 0.22 + rim * 0.14) * on * uBokeh;
+      }
+    }
+  }
+  vec3 fringe = vec3(0.0);
+  if (uPrism > 0.0) {
+    // A prism filter: towards the edges each colour of the picture is seen a little apart from the others, so outlines go rainbow.
+    vec2 d = s - 0.5;
+    float edge = smoothstep(0.3, 1.0, length(n - 0.5) * 2.0);
+    if (edge > 0.0) {
+      vec3 sum = vec3(0.0);
+      vec3 weight = vec3(0.0);
+      for (int i = 0; i < 6; i++) {
+        float k = float(i) / 5.0;
+        vec3 tint = hue(k * 0.8);
+        sum += pick(s + d * (k - 0.5) * 0.06 * uPrism) * tint;
+        weight += tint;
+      }
+      fringe = (sum / weight - c) * edge * 1.6;
+    }
   }
   if (glitchIs(3.0) || glitchIs(6.0)) {
     // The colours thrown far apart sideways.
@@ -334,6 +437,11 @@ void main(void) {
   c *= mix(vec3(uTsR, uTsG, uTsB), vec3(uThR, uThG, uThB), clamp(dot(c, vec3(0.299, 0.587, 0.114)), 0.0, 1.0));
   c += glow * vec3(uHaR, uHaG, uHaB) * uHalation * 2.5;
   c += flare * 1.6;
+  if (uPrism > 0.0) {
+    // The prism's rainbow after the grade, so a near-monochrome grade keeps it; and a faint second picture beside the first, in rainbow light.
+    vec3 ghost = max(pick(s + vec2(0.06, 0.018) * uPrism) - 0.45, 0.0);
+    c += fringe + ghost * hue(n.y * 1.4 + uTime * 0.04) * 0.9 * smoothstep(0.2, 0.9, length(n - 0.5) * 2.0) * uPrism;
+  }
   if (uTrails > 0.0) {
     // The picture a little darker under the fire, which runs red at its tips, gold, then white at its core.
     // A picture already bright there takes little of it, so daylight is not burnt orange all over.
@@ -442,6 +550,7 @@ const NAMES = [
   'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
   'uTrails', 'uGlitch', 'uGlitchK', 'uGlitchAt', 'uGlitchTick', 'uGlitchDense',
   'uStreak', 'uStar', 'uMist', 'uDust', 'uWarble', 'uLkR', 'uLkG', 'uLkB', 'uSparkle', 'uPixel',
+  'uRain', 'uBokeh', 'uPrism',
 ] as const;
 
 /** The REC display's face: a pixel face of the catalogue, loaded with the card's own (pack-renderer.ts). */
@@ -517,7 +626,7 @@ export function createPresetPass(resolution = 1): PresetPass {
         uGlitchTick: frame.glitchTick, uGlitchDense: frame.glitchDense,
         uStreak: look.streak ?? 0, uStar: look.star ?? 0, uMist: look.mist ?? 0, uDust: look.dust ?? 0, uWarble: look.warble ?? 0,
         uLkR: (look.leakTint ?? LEAK)[0], uLkG: (look.leakTint ?? LEAK)[1], uLkB: (look.leakTint ?? LEAK)[2],
-        uSparkle: look.sparkle ?? 0, uPixel: look.pixel ?? 0,
+        uSparkle: look.sparkle ?? 0, uPixel: look.pixel ?? 0, uRain: look.rain ?? 0, uBokeh: look.bokeh ?? 0, uPrism: look.prism ?? 0,
       });
       sprite.texture = picture;
       sprite.width = target.width;

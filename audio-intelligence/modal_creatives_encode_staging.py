@@ -56,7 +56,7 @@ OPT_KEYS = {
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
     "motionShots", "reel", "reelPins", "reelOpener", "oneTake", "noLoop", "colourOnly", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
-    "treatment", "treatmentVariant", "preset", "presetTake", "technique", "genreGrade", "pixel", "clock",
+    "treatment", "treatmentVariant", "preset", "presetTake", "technique", "genreGrade", "pixel", "nightFx", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
 # A Director's reel: two to twelve library pictures (one clip alone for one take) or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
@@ -103,6 +103,9 @@ TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake",
 # The colours an edit preset may be graded in, and the pixel filter's block sizes (creative/src/genre-grades.ts; a test keeps these in step).
 PIXEL_SIZES = {10, 14, 20}
 GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid", "neon", "outrun", "vapor", "cyber", "sodium", "cinestill", "mercury", "drive", "peach", "teal", "portra", "dusk", "retropink", "retropurple", "retroblue"}
+# A board's retro night effects (creative/src/night-fx.ts; a test keeps these in step).
+NIGHT_GLASS = {"rain", "bokeh", "prism"}
+NIGHT_FPS = {12, 15, 18}
 RISO_INK_SETS = {"pink-blue", "orange-teal", "violet-coral", "red-green"}
 # Pulse's colour sets (creative/src/pack-pulise.ts).
 PULISE_SETS = {"red", "green"}
@@ -122,7 +125,7 @@ TYPE_STYLES = {
     "typewriter", "karaoke", "stack", "minimal", "editorial", "outline", "swap", "poem",
     "bounce", "wave", "glitch", "rotate", "stretch", "split", "wipe", "flicker",
     "zoom", "scatter", "jitter", "echo", "slide", "tilt", "rise", "glow", "drift",
-    "clean", "brat", "subtitle", "impact", "hollow", "inked", "inked-red", "elegant", "scramble", "blur",
+    "clean", "brat", "subtitle", "impact", "hollow", "inked", "inked-red", "elegant", "scramble", "blur", "neon", "retro",
 }
 # How a card's lyric letters are finished (creative/src/type-finish.ts; a test keeps these in step).
 # How a card sets the line's key word apart (creative/src/type-finish.ts; a test keeps these in step).
@@ -388,6 +391,17 @@ def parse_meta(raw: str) -> dict:
     # The pixel filter goes over a graded picture only, in one of its block sizes.
     if "pixel" in opts and ("genreGrade" not in opts or isinstance(opts["pixel"], bool) or opts["pixel"] not in PIXEL_SIZES):
         raise ValueError("pixel")
+    # The night effects go over an edit preset, never the Plain row's colour alone.
+    if "nightFx" in opts:
+        fx = opts["nightFx"]
+        if "preset" not in opts or "colourOnly" in opts or not isinstance(fx, dict) or not fx or not set(fx) <= {"glass", "fps", "blurDissolve", "slowRamp"}:
+            raise ValueError("nightFx")
+        if "glass" in fx and fx["glass"] not in NIGHT_GLASS:
+            raise ValueError("nightFx")
+        if "fps" in fx and (isinstance(fx["fps"], bool) or fx["fps"] not in NIGHT_FPS):
+            raise ValueError("nightFx")
+        if any(key in fx and fx[key] is not True for key in ("blurDissolve", "slowRamp")):
+            raise ValueError("nightFx")
     # A Wild Card: an edit preset's cuts and camera with none of its colour.
     if "plainLook" in opts and (opts["plainLook"] is not True or "preset" not in opts):
         raise ValueError("plainLook")

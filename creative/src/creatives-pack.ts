@@ -39,6 +39,7 @@ import {
 import { presetAt, presetTitle, takeAt, type PresetId } from './edit-presets';
 import { techniqueFor, type CardTechnique } from './camera-techniques';
 import { BOARD_PIXEL, gradesFor, PIXEL_SIZES, type GenreGradeId, type PixelSize } from './genre-grades';
+import { describeNightFx, nightFxFor, type NightFx } from './night-fx';
 import { REEL_STILLS } from './pack-director';
 import { lyricPins, type LyricLine, type LyricPin } from './lyric-match';
 import { phrasesFor } from './lyric-motion';
@@ -176,6 +177,8 @@ export type CreativesPackSlot = {
   genreGrade?: GenreGradeId;
   /** The pixel filter's block size over the graded picture (`genre-grades.ts`), on the boards that deal it. */
   pixel?: PixelSize;
+  /** The board's retro night effects on this card (`night-fx.ts`). */
+  nightFx?: NightFx;
   typeStyle?: TypeStyleId;
   /** How the lyric letters are finished (type-finish.ts), and the song's colour for a picture with none. Solid, and no colour, when absent. */
   typeFinish?: TypeFinish;
@@ -774,15 +777,17 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
     const genreGrade = grades.length && !cutOnly && !slot.look ? grades[hashPick(seed, `grade:${index}`, grades.length)] : undefined;
     const pixelEvery = techniqueBoard ? BOARD_PIXEL[techniqueBoard]?.every : undefined;
     const pixel = genreGrade && pixelEvery && !colourOnly && hashPick(seed, `pixel:${index}`, pixelEvery) === 0 ? PIXEL_SIZES[hashPick(seed, `pixel-size:${index}`, PIXEL_SIZES.length)] : undefined;
+    const nightFx = colourOnly ? undefined : nightFxFor(techniqueBoard, (key, n) => hashPick(seed, `${key}:${index}`, n), Boolean(genreGrade), technique?.id === 'whip');
     return {
       ...slot,
       label: [presetTitle(preset), slot.label].join(' · '),
-      reason: `${slot.reason} · ${preset}${technique ? ` · ${technique.id}` : ''}${genreGrade ? ` · ${genreGrade}` : ''}${pixel ? ` · pixel ${pixel}` : ''}`,
+      reason: `${slot.reason} · ${preset}${technique ? ` · ${technique.id}` : ''}${genreGrade ? ` · ${genreGrade}` : ''}${pixel ? ` · pixel ${pixel}` : ''}${nightFx ? ` · ${describeNightFx(nightFx)}` : ''}`,
       preset,
       presetTake,
       ...(technique ? { technique } : {}),
       ...(genreGrade ? { genreGrade } : {}),
       ...(pixel ? { pixel } : {}),
+      ...(nightFx ? { nightFx } : {}),
       ...(colourOnly && genreGrade ? { colourOnly: true as const } : {}),
     };
   });
@@ -872,8 +877,23 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
     const fit = colourOf(slot);
     return fit === undefined ? slot : { ...slot, colourFit: fit };
   });
+  const styled = boardTyped(coloured, techniqueBoard, row, turn);
   const grade = moodGrade(meaning);
-  return grade && !UNGRADED.includes(row) ? coloured.map(slot => ({ ...slot, grade })) : coloured;
+  return grade && !UNGRADED.includes(row) ? styled.map(slot => ({ ...slot, grade })) : styled;
+}
+
+/**
+ * The lyric styles a board deals in place of the lane's (the owner's list for Night Drive, Neon & Lo-Fi of 5 Dec 2026): neon signs,
+ * yellow VHS subtitles and words blurring in. A row's cards and the rows down the shelf each lead with the next. Plain keeps the lane's.
+ */
+export const BOARD_TYPE_STYLES: Readonly<Record<string, readonly TypeStyleId[]>> = { 'night-neon': ['neon', 'retro', 'blur'] };
+
+function boardTyped(slots: CreativesPackSlot[], board: string | null, row: ShelfRow, turn: Turn): CreativesPackSlot[] {
+  const styles = board ? BOARD_TYPE_STYLES[board] : undefined;
+  if (!styles || row === 'plain') return slots;
+  const lead = hashPick(turn.song, 'board-type', styles.length);
+  return slots.map((slot, index) => (slot.typeStyle && (DEALT_STYLES as readonly TypeStyleId[]).includes(slot.typeStyle)
+    ? { ...slot, typeStyle: styles[(lead + turn.at + index) % styles.length] } : slot));
 }
 
 /** The mood boards whose songs get a Wild Card now and then. */
@@ -926,6 +946,7 @@ export function wildCard(profile: CreativeProfileV1, page: number, pool: readonl
   delete card.technique;
   delete card.genreGrade;
   delete card.pixel;
+  delete card.nightFx;
   delete card.colourFit;
   const pins = base.reelPins?.filter(pin => reelIds.includes(pin.id)) ?? [];
   if (pins.length) card.reelPins = pins;
