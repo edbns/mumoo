@@ -15,35 +15,43 @@ export const GENRE_GRADE_IDS = ['steel', 'blood', 'silver', 'film', 'xerox', 'ac
 export type GenreGradeId = (typeof GENRE_GRADE_IDS)[number];
 export const isGenreGradeId = (value: unknown): value is GenreGradeId => GENRE_GRADE_IDS.includes(value as GenreGradeId);
 
-/** The colour each grade sets (the look's texture, grain and tape stay the preset's, with grain at least as given). */
-export const GENRE_GRADES: Readonly<Record<GenreGradeId, Pick<PresetLook, 'exposure' | 'contrast' | 'saturation' | 'lift' | 'crush' | 'shadow' | 'highlight' | 'mono'> & { grain: number; vignette: number }>> = {
-  steel: { exposure: 1, contrast: 1.3, saturation: 0.6, lift: 0, crush: 0.05, shadow: [-0.045, 0.01, 0.065], highlight: [0.075, 0.04, -0.04], mono: 0, grain: 0.04, vignette: 0.45 },
-  blood: { exposure: 0.97, contrast: 1.38, saturation: 0.72, lift: 0, crush: 0.1, shadow: [0.07, -0.02, -0.02], highlight: [0.03, 0.03, 0.035], mono: 0, grain: 0.05, vignette: 0.55 },
-  silver: { exposure: 1, contrast: 1.42, saturation: 0.15, lift: 0, crush: 0.09, shadow: [0.03, -0.01, -0.005], highlight: [0.02, 0.025, 0.035], mono: 0.6, grain: 0.06, vignette: 0.55 },
-  film: { exposure: 1.02, contrast: 1.06, saturation: 0.8, lift: 0.05, crush: 0, shadow: [-0.005, 0.03, -0.015], highlight: [0.075, 0.04, -0.05], mono: 0, grain: 0.08, vignette: 0.38 },
-  xerox: { exposure: 1.04, contrast: 1.5, saturation: 0, lift: 0, crush: 0.08, shadow: [0, 0, 0], highlight: [0, 0, 0], mono: 1, grain: 0.09, vignette: 0.3 },
-  acid: { exposure: 1.03, contrast: 1.28, saturation: 1.38, lift: 0, crush: 0.06, shadow: [-0.02, 0.01, 0.07], highlight: [0.07, 0.04, -0.02], mono: 0, grain: 0.05, vignette: 0.4 },
+/** The colour each grade sets (the look's texture, grain and tape stay the preset's, with grain at least as given). The tone is what
+ *  carries the grade: it multiplies the picture after its blacks are crushed, so dark stage footage shows it and black stays black. */
+type GradeColour = Pick<PresetLook, 'exposure' | 'contrast' | 'saturation' | 'lift' | 'crush' | 'shadow' | 'highlight' | 'mono'>
+  & Required<Pick<PresetLook, 'toneShadow' | 'toneHighlight'>> & { grain: number; vignette: number };
+const NONE = [0, 0, 0] as const;
+export const GENRE_GRADES: Readonly<Record<GenreGradeId, GradeColour>> = {
+  steel: { exposure: 1.12, contrast: 1.38, saturation: 0.5, lift: 0, crush: 0.06, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [0.72, 0.92, 1.3], toneHighlight: [1.22, 1.04, 0.78], grain: 0.05, vignette: 0.5 },
+  blood: { exposure: 1.06, contrast: 1.45, saturation: 0.55, lift: 0, crush: 0.12, shadow: NONE, highlight: NONE, mono: 0.35, toneShadow: [1.65, 0.55, 0.5], toneHighlight: [1.06, 1.02, 1.02], grain: 0.06, vignette: 0.6 },
+  silver: { exposure: 1.14, contrast: 1.55, saturation: 0, lift: 0, crush: 0.11, shadow: NONE, highlight: NONE, mono: 1, toneShadow: [0.82, 0.9, 1.05], toneHighlight: [1.04, 1.06, 1.12], grain: 0.07, vignette: 0.6 },
+  film: { exposure: 1.03, contrast: 1.08, saturation: 0.78, lift: 0.07, crush: 0, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [0.94, 1.16, 0.72], toneHighlight: [1.2, 0.98, 0.7], grain: 0.1, vignette: 0.42 },
+  xerox: { exposure: 1.12, contrast: 1.85, saturation: 0, lift: 0, crush: 0.14, shadow: NONE, highlight: NONE, mono: 1, toneShadow: [1, 1, 1], toneHighlight: [1.04, 1.01, 0.92], grain: 0.12, vignette: 0.32 },
+  acid: { exposure: 1.06, contrast: 1.32, saturation: 1.55, lift: 0, crush: 0.07, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [0.7, 0.95, 1.45], toneHighlight: [1.12, 1.3, 0.72], grain: 0.06, vignette: 0.42 },
 };
 
 /** What the brain knows of the song that its grade cares about. */
 export type GradeWanted = { genre: string; subGenre?: string; style?: string };
 
-const NU = /nu[ -]?metal|rap[ -]?(rock|metal)|trap metal|alternative metal|post-grunge|hard rock|modern rock/i;
+const NU = /nu[ -]?metal|rap[ -]?(rock|metal)|trap metal|alternative metal|post-grunge|hard rock|modern rock|arena rock|stoner|heavy rock/i;
 const METAL = /metal|thrash|doom|death|black|sludge|grindcore|djent/i;
 const PUNK = /punk|hardcore|emo|ska|riot grrrl/i;
+const ALT = /alternative|indie|grunge|shoegaze|garage|psych|post-rock|britpop|noise|lo-?fi|art rock|math rock/i;
 
-/** The grades a song of `board` may be dealt, from its style first, then where it sits; none off the boards that have grades. */
+/** The grades a song of `board` may be dealt: from its style when that says which, else where it sits (Rock's General Rock is modern
+ *  rock, its Alternative / Indie and Psychedelic rock are film); none off the boards that have grades. */
 export function gradesFor(board: string | null, wanted: GradeWanted): readonly GenreGradeId[] {
   if (board !== 'live-raw') return [];
   const style = wanted.style ?? '';
-  const where = `${wanted.subGenre ?? ''} ${wanted.genre}`;
   if (NU.test(style)) return ['steel'];
   if (METAL.test(style)) return ['blood', 'silver'];
   if (PUNK.test(style)) return ['xerox', 'acid'];
-  if (style) return ['film'];
+  if (ALT.test(style)) return ['film'];
+  const where = `${wanted.subGenre ?? ''} ${wanted.genre}`;
   if (/Hard Rock/i.test(where)) return ['steel'];
   if (METAL.test(where)) return ['blood', 'silver'];
   if (PUNK.test(where)) return ['xerox', 'acid'];
+  if (/Alternative|Indie|Psychedelic/i.test(where)) return ['film'];
+  if (/Rock/i.test(where)) return ['steel'];
   return ['film'];
 }
 

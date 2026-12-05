@@ -17,6 +17,9 @@ export type PresetLook = {
   highlight: readonly [number, number, number];
   /** 1 is black and white. */
   mono: number;
+  /** A grade's tone: the picture's shadows and highlights multiplied by these after the blacks are crushed (none is white). */
+  toneShadow?: readonly [number, number, number];
+  toneHighlight?: readonly [number, number, number];
   /** A soft glow around bright parts, in this colour. */
   halation: number;
   halationTint: readonly [number, number, number];

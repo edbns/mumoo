@@ -51,6 +51,12 @@ uniform float uHiR;
 uniform float uHiG;
 uniform float uHiB;
 uniform float uMono;
+uniform float uTsR;
+uniform float uTsG;
+uniform float uTsB;
+uniform float uThR;
+uniform float uThG;
+uniform float uThB;
 uniform float uHalation;
 uniform float uHaR;
 uniform float uHaG;
@@ -240,6 +246,8 @@ void main(void) {
   c = max(c - uCrush, 0.0) / (1.0 - uCrush);
   c = uLift + c * (1.0 - uLift);
   c = mix(c, vec3(dot(c, vec3(0.299, 0.587, 0.114))), uMono);
+  // A grade's tone, after the blacks are crushed: a gain from the shadows' colour to the highlights', so black stays black.
+  c *= mix(vec3(uTsR, uTsG, uTsB), vec3(uThR, uThG, uThB), clamp(dot(c, vec3(0.299, 0.587, 0.114)), 0.0, 1.0));
   c += glow * vec3(uHaR, uHaG, uHaB) * uHalation * 2.5;
   if (uTrails > 0.0) {
     // The picture a little darker under the fire, which runs red at its tips, gold, then white at its core.
@@ -321,9 +329,12 @@ void main(void) {
 }
 `;
 
+const WHITE = [1, 1, 1] as const;
+
 const NAMES = [
   'uTime', 'uSeed', 'uAspect', 'uZoom', 'uShiftX', 'uShiftY', 'uRotate', 'uWhip', 'uZoomBlur', 'uBarrel',
   'uExposure', 'uContrast', 'uSaturation', 'uLift', 'uCrush', 'uShR', 'uShG', 'uShB', 'uHiR', 'uHiG', 'uHiB', 'uMono',
+  'uTsR', 'uTsG', 'uTsB', 'uThR', 'uThG', 'uThB',
   'uHalation', 'uHaR', 'uHaG', 'uHaB', 'uGrain', 'uGrainSize', 'uChroma', 'uTracking', 'uScan', 'uSoften', 'uSharpen',
   'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
   'uTrails', 'uGlitch', 'uGlitchK', 'uGlitchAt', 'uGlitchTick', 'uGlitchDense',
@@ -391,6 +402,8 @@ export function createPresetPass(resolution = 1): PresetPass {
         uExposure: look.exposure, uContrast: look.contrast, uSaturation: look.saturation, uLift: look.lift, uCrush: look.crush,
         uShR: look.shadow[0], uShG: look.shadow[1], uShB: look.shadow[2],
         uHiR: look.highlight[0], uHiG: look.highlight[1], uHiB: look.highlight[2], uMono: look.mono,
+        uTsR: (look.toneShadow ?? WHITE)[0], uTsG: (look.toneShadow ?? WHITE)[1], uTsB: (look.toneShadow ?? WHITE)[2],
+        uThR: (look.toneHighlight ?? WHITE)[0], uThG: (look.toneHighlight ?? WHITE)[1], uThB: (look.toneHighlight ?? WHITE)[2],
         uHalation: look.halation, uHaR: look.halationTint[0], uHaG: look.halationTint[1], uHaB: look.halationTint[2],
         uGrain: look.grain, uGrainSize: look.grainSize, uChroma: look.chroma, uTracking: look.tracking, uScan: look.scan,
         uSoften: look.soften, uSharpen: look.sharpen, uVignette: look.vignette,

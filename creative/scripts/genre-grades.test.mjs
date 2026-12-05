@@ -31,6 +31,11 @@ test('a rock, metal or punk song gets the grades of its style, then of where it 
   assert.deepEqual(live(undefined, 'Hardcore Punk', 'Punk'), ['xerox', 'acid']);
   assert.deepEqual(live(undefined, 'Heavy Metal / Hard Rock', 'Metal'), ['steel']);
   assert.deepEqual(live(undefined, 'Psychedelic Rock'), ['film']);
+  assert.deepEqual(live(undefined, 'Alternative / Indie Rock'), ['film']);
+  assert.deepEqual(live(undefined), ['steel'], 'General Rock is modern rock');
+  assert.deepEqual(live('arena rock'), ['steel']);
+  assert.deepEqual(live('classic rock'), ['steel'], 'a rock style that names no palette goes where it sits');
+  assert.deepEqual(live('classic rock', 'Alternative / Indie Rock'), ['film']);
   for (const board of ['rave-warehouse', 'street-concrete', 'horizon-soul', 'sad-melancholy', null]) assert.deepEqual(grades.gradesFor(board, { genre: 'Rock', style: 'nu metal' }), [], String(board));
 });
 
@@ -46,11 +51,28 @@ test('a grade sets the colour and keeps the preset\'s texture: its tape, its gat
     assert.ok(graded.vignette >= vignette, id);
   }
   assert.equal(grades.withGenreGrade(vhs, undefined), vhs);
-  assert.ok(grades.GENRE_GRADES.steel.saturation < 0.7 && grades.GENRE_GRADES.steel.contrast > 1.2, 'steel is a bleach bypass');
-  assert.ok(grades.GENRE_GRADES.steel.shadow[2] > 0 && grades.GENRE_GRADES.steel.highlight[0] > grades.GENRE_GRADES.steel.highlight[2], 'cold shadows, amber highlights');
-  assert.ok(grades.GENRE_GRADES.film.shadow[1] > grades.GENRE_GRADES.film.shadow[0], 'alternative rock\'s shadows lean green');
-  assert.ok(grades.GENRE_GRADES.blood.shadow[0] > 0 && grades.GENRE_GRADES.blood.crush > 0, 'metal\'s blacks are crushed, its shadows red');
+  const G = grades.GENRE_GRADES;
+  assert.ok(G.steel.saturation < 0.7 && G.steel.contrast > 1.2, 'steel is a bleach bypass');
+  assert.ok(G.steel.toneShadow[2] > G.steel.toneShadow[0] && G.steel.toneHighlight[0] > G.steel.toneHighlight[2], 'cold shadows, amber highlights');
+  assert.ok(G.film.toneShadow[1] > G.film.toneShadow[0] && G.film.toneShadow[1] > G.film.toneShadow[2], 'alternative rock\'s shadows lean green');
+  assert.ok(G.blood.toneShadow[0] > 1.4 * G.blood.toneShadow[1] && G.blood.crush > 0.1, 'metal\'s blacks are crushed, its shadows red');
+  assert.ok(G.acid.toneShadow[2] > 1.3 && G.acid.toneHighlight[1] > 1.2, 'punk\'s acid: camcorder-blue shadows, acid-green light');
   assert.equal(grades.GENRE_GRADES.xerox.mono, 1, 'punk\'s photocopy is black and white');
+});
+
+test('a grade shows on dark stage footage: its tone comes after the crush, so a dim grey turns its colour and black stays black', () => {
+  const shader = readFileSync(fileURLToPath(new URL('../src/pack-preset.ts', import.meta.url)), 'utf8');
+  assert.ok(shader.indexOf('uTsR, uTsG, uTsB') > shader.indexOf('max(c - uCrush'), 'the tone is after the crush');
+  const toned = (id, grey) => {
+    const g = grades.GENRE_GRADES[id];
+    return [0, 1, 2].map(i => grey * (g.toneShadow[i] + (g.toneHighlight[i] - g.toneShadow[i]) * grey));
+  };
+  const [r, gr, b] = toned('blood', 0.2);
+  assert.ok(r > 2 * gr && r > 2 * b, `blood turns a dim grey red (${r}, ${gr}, ${b})`);
+  const steel = toned('steel', 0.2);
+  assert.ok(steel[2] > 1.4 * steel[0], 'steel turns a dim grey blue');
+  for (const id of grades.GENRE_GRADE_IDS) assert.deepEqual(toned(id, 0), [0, 0, 0], `${id} keeps black`);
+  assert.equal(motion.lookOf('vhs', 'rec').toneShadow, undefined, 'the presets themselves have no tone');
 });
 
 const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
