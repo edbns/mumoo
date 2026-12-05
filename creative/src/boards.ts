@@ -72,11 +72,13 @@ export const BOARDS: readonly Board[] = [
   },
   {
     id: 'night-neon', name: 'Night Drive, Neon & Lo-Fi',
-    styles: ['synthwave', 'lo-fi music', 'lofi hip-hop', 'vaporwave', 'chillwave', 'late night lo-fi', 'chillsynth', 'drill', 'UK drill', 'trap music',
-      'contemporary R&B', 'alternative R&B'],
-    subGenres: ['Synthwave / Vaporwave', 'Boom Bap / Lo-Fi', 'Indie Pop', 'Alternative / Indie Rock', 'General Electronic', 'Trap'], genres: [],
-    primary: ['Synthwave', 'lo-fi', 'vaporwave', 'indie', 'R&B', 'trap (melodic)'],
+    styles: ['synthwave', 'outrun', 'darksynth', 'chillsynth', 'vaporwave', 'vaportrap', 'future funk', 'lo-fi music', 'lofi hip-hop', 'late night lo-fi',
+      'lo-fi house', 'chillwave', 'contemporary R&B', 'alternative R&B'],
+    subGenres: ['Synthwave / Vaporwave', 'Indie Pop', 'Alternative / Indie Rock', 'General Electronic'], genres: [],
+    primary: ['Synthwave', 'lo-fi', 'vaporwave', 'indie', 'R&B', 'melodic trap'],
     hunt: 'Neon grid and retro sunset, retro-futuristic cities, arcade, cassette tapes, boombox, vinyl, VHS grain, city at dusk on water, rain on a windscreen',
+    // Every lo-fi (but boom bap, which is Street & Concrete's), melodic trap and synthwave (the owner's call of 5 Dec 2026): its pictures fit no other sound.
+    owns: /^(?!boom ?bap)(?:.*(?:lo-?fi|chillhop|chillwave|chillsynth|synthwave|vaporwave|vaportrap|retrowave|outrun|darksynth)|melodic trap)/i,
   },
   {
     id: 'intimate-velvet', name: 'Intimate & Velvet',

@@ -280,7 +280,7 @@ export function CreativesPackStudio({
    * lyrics the ones made of them. Their order is learned from what people download in songs like this one lately (`shelfOrder`), the
    * same each time for the same song.
    */
-  const shelf = useMemo(() => shelfOrder(rowsFor(noLyrics, ownKind, shelfBoard(profile)), learning, profile), [noLyrics, ownKind, learning, profile]);
+  const shelf = useMemo(() => shelfOrder(rowsFor(noLyrics, ownKind, shelfBoard(profile), profile.creator.style?.name || profile.creator.subGenre?.value || ''), learning, profile), [noLyrics, ownKind, learning, profile]);
   /**
    * The templates on the page now: the next `SHELF_PAGE` of the shelf's order at each Refresh, round again after its last. Switching the
    * lyrics off swaps each one made of them, in its place, for the next of the shelf that is not: the rest stay where they are, and the

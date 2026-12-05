@@ -101,7 +101,7 @@ PRESETS = {
 # Camera techniques over an edit preset (creative/src/camera-techniques.ts; a test keeps these in step).
 TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake", "glow", "film", "tape", "trails", "glitch"}
 # The colours an edit preset may be graded in (creative/src/genre-grades.ts; a test keeps these in step).
-GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid", "neon", "sodium", "peach", "teal"}
+GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid", "neon", "outrun", "vapor", "cyber", "sodium", "cinestill", "mercury", "drive", "peach", "teal", "portra", "dusk"}
 RISO_INK_SETS = {"pink-blue", "orange-teal", "violet-coral", "red-green"}
 # Pulse's colour sets (creative/src/pack-pulise.ts).
 PULISE_SETS = {"red", "green"}

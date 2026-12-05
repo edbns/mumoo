@@ -8,15 +8,29 @@
  *   film    alternative rock: 16mm warmth, sickly yellow-green shadows, sepia and burnt-orange highlights, a coarse grain
  *   xerox   punk: a photocopied flyer, hard black and white
  *   acid    punk: blown-out red and acid green under camcorder blue
- * Night Drive, Neon & Lo-Fi (the owner's reference edits of 5 Dec 2026), each with the lens light and texture of its references:
- *   neon    synthwave and vaporwave: violet blacks, hot magenta and cyan lights in a soft glow, a star on every light
- *   sodium  night drive (phonk, dark synthwave, drill, trap, R&B): navy blacks, amber street lamps and red tail lights, anamorphic streaks
- *   peach   lo-fi: milky lavender blacks, peach light, a mist, film dust, a worn tape and its PLAY display
- *   teal    lo-fi, cold: lifted teal shadows, orange windows, a mist and a little dust
+ * Night Drive, Neon & Lo-Fi (the owner's reference edits of 5 Dec 2026, and the looks colourists sell for each sound), four to a look so
+ * the cards of a song differ, each with the lens light and texture of its references. Most drain part of the clip's own colour first, so
+ * each reads as itself on any footage:
+ *   Neon (synthwave, vaporwave, retrowave)
+ *     neon       synthwave glow: violet blacks, hot magenta and cyan lights in a soft glow, a star on every light
+ *     outrun     the retro sunset: near-black violet shadows running up through magenta to sunset orange
+ *     vapor      vaporwave: hazy and pastel, lilac shadows, pink and aqua light, a mist
+ *     cyber      the neon district: cold cyan-blue shadows, magenta highlights, wet and contrasty
+ *   Night Drive (dark synthwave, melodic trap, R&B)
+ *     sodium     street lamps: nearly one amber colour over dark blacks, anamorphic streaks
+ *     cinestill  tungsten film shot at night: teal shadows, warm light, the red halation round every lamp
+ *     mercury    a car park under mercury-vapour lamps: cold green-cyan, drained of colour
+ *     drive      night drive teal: a teal dashboard glow against orange tail lights, streaks
+ *   Lo-fi
+ *     peach      milky lavender blacks, peach light, a mist, film dust, a worn tape and its PLAY display
+ *     teal       cold: lifted teal shadows, orange windows, a mist and a little dust
+ *     portra     faded portrait film: creamy warm light, soft olive shadows, grain and dust
+ *     dusk       the lavender hour: lilac shadows, rose light, a heavy mist
  */
 import type { PresetLook } from './preset-motion';
 
-export const GENRE_GRADE_IDS = ['steel', 'blood', 'silver', 'film', 'xerox', 'acid', 'neon', 'sodium', 'peach', 'teal'] as const;
+export const GENRE_GRADE_IDS = ['steel', 'blood', 'silver', 'film', 'xerox', 'acid', 'neon', 'outrun', 'vapor', 'cyber', 'sodium', 'cinestill', 'mercury', 'drive',
+  'peach', 'teal', 'portra', 'dusk'] as const;
 export type GenreGradeId = (typeof GENRE_GRADE_IDS)[number];
 export const isGenreGradeId = (value: unknown): value is GenreGradeId => GENRE_GRADE_IDS.includes(value as GenreGradeId);
 
@@ -35,14 +49,30 @@ export const GENRE_GRADES: Readonly<Record<GenreGradeId, GradeColour>> = {
   xerox: { exposure: 1.12, contrast: 1.85, saturation: 0, lift: 0, crush: 0.14, shadow: NONE, highlight: NONE, mono: 1, toneShadow: [1, 1, 1], toneHighlight: [1.04, 1.01, 0.92], grain: 0.12, vignette: 0.32 },
   acid: { exposure: 1.06, contrast: 1.32, saturation: 1.55, lift: 0, crush: 0.07, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [0.7, 0.95, 1.45], toneHighlight: [1.12, 1.3, 0.72], grain: 0.06, vignette: 0.42 },
   // A little lift under the tone tints the blacks themselves: violet, navy, lavender or teal, never grey.
-  neon: { exposure: 1.08, contrast: 1.3, saturation: 1.45, lift: 0.035, crush: 0.04, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [1.1, 0.5, 1.85], toneHighlight: [1.12, 0.95, 1.15], grain: 0.04, vignette: 0.4,
+  neon: { exposure: 1.08, contrast: 1.3, saturation: 1.45, lift: 0.035, crush: 0.04, shadow: NONE, highlight: NONE, mono: 0.25, toneShadow: [1.1, 0.5, 1.85], toneHighlight: [1.12, 0.95, 1.15], grain: 0.04, vignette: 0.4,
     lens: { halation: 0.55, halationTint: [1, 0.35, 0.85], star: 0.8, mist: 0.25, chroma: 1.5, leakTint: [1, 0.25, 0.8] } },
-  sodium: { exposure: 1.07, contrast: 1.35, saturation: 1.08, lift: 0.02, crush: 0.05, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [0.62, 0.8, 1.42], toneHighlight: [1.3, 1, 0.68], grain: 0.04, vignette: 0.5,
+  outrun: { exposure: 1.07, contrast: 1.28, saturation: 1.4, lift: 0.03, crush: 0.04, shadow: NONE, highlight: NONE, mono: 0.55, toneShadow: [0.75, 0.25, 1.5], toneHighlight: [1.6, 0.8, 0.35], grain: 0.04, vignette: 0.42,
+    lens: { halation: 0.6, halationTint: [1, 0.45, 0.4], mist: 0.2, chroma: 1.2, leakTint: [1, 0.4, 0.3] } },
+  vapor: { exposure: 1.08, contrast: 0.86, saturation: 0.95, lift: 0.1, crush: 0, shadow: NONE, highlight: NONE, mono: 0.35, toneShadow: [1.05, 0.85, 1.35], toneHighlight: [1.12, 1.0, 1.18], grain: 0.05, vignette: 0.3,
+    lens: { halation: 0.45, halationTint: [1, 0.6, 0.95], mist: 0.45, chroma: 2.2, leakTint: [0.6, 0.8, 1] } },
+  cyber: { exposure: 1.06, contrast: 1.34, saturation: 1.35, lift: 0.025, crush: 0.05, shadow: NONE, highlight: NONE, mono: 0.5, toneShadow: [0.3, 1.0, 1.55], toneHighlight: [1.45, 0.75, 1.3], grain: 0.04, vignette: 0.45,
+    lens: { halation: 0.5, halationTint: [0.4, 0.8, 1], star: 0.5, streak: 0.35, mist: 0.15, chroma: 1.8, leakTint: [0.9, 0.2, 1] } },
+  sodium: { exposure: 1.07, contrast: 1.35, saturation: 1.08, lift: 0.02, crush: 0.05, shadow: NONE, highlight: NONE, mono: 0.6, toneShadow: [0.6, 0.52, 0.8], toneHighlight: [1.5, 0.95, 0.45], grain: 0.04, vignette: 0.5,
     lens: { halation: 0.65, halationTint: [1, 0.5, 0.18], streak: 0.7, mist: 0.2, leakTint: [1, 0.5, 0.15] } },
-  peach: { exposure: 1.05, contrast: 0.84, saturation: 0.72, lift: 0.12, crush: 0, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [1.08, 0.9, 1.12], toneHighlight: [1.18, 1, 0.8], grain: 0.11, vignette: 0.45,
+  cinestill: { exposure: 1.06, contrast: 1.12, saturation: 1, lift: 0.03, crush: 0.02, shadow: NONE, highlight: NONE, mono: 0.2, toneShadow: [0.72, 1, 1.18], toneHighlight: [1.2, 1, 0.82], grain: 0.08, vignette: 0.4,
+    lens: { halation: 0.9, halationTint: [1, 0.22, 0.1], mist: 0.15, grainSize: 1.8 } },
+  mercury: { exposure: 1.05, contrast: 1.22, saturation: 0.72, lift: 0.02, crush: 0.04, shadow: NONE, highlight: NONE, mono: 0.55, toneShadow: [0.5, 0.95, 0.9], toneHighlight: [0.95, 1.15, 1.0], grain: 0.06, vignette: 0.5,
+    lens: { halation: 0.4, halationTint: [0.6, 1, 0.85], mist: 0.1 } },
+  drive: { exposure: 1.07, contrast: 1.28, saturation: 1.15, lift: 0.02, crush: 0.04, shadow: NONE, highlight: NONE, mono: 0.55, toneShadow: [0.25, 1.05, 1.15], toneHighlight: [1.45, 0.95, 0.55], grain: 0.04, vignette: 0.48,
+    lens: { halation: 0.6, halationTint: [1, 0.45, 0.15], streak: 0.5, mist: 0.15 } },
+  peach: { exposure: 1.05, contrast: 0.84, saturation: 0.72, lift: 0.12, crush: 0, shadow: NONE, highlight: NONE, mono: 0.3, toneShadow: [1.1, 0.88, 1.1], toneHighlight: [1.25, 0.98, 0.82], grain: 0.11, vignette: 0.45,
     lens: { halation: 0.35, halationTint: [1, 0.6, 0.35], mist: 0.35, dust: 0.8, warble: 0.8, chroma: 2, tracking: 0.35, scan: 0.12, soften: 0.0015, grainSize: 2.2 }, osd: true },
-  teal: { exposure: 1.04, contrast: 0.9, saturation: 0.68, lift: 0.1, crush: 0, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [0.72, 1.02, 1.18], toneHighlight: [1.22, 1, 0.76], grain: 0.1, vignette: 0.45,
+  teal: { exposure: 1.04, contrast: 0.9, saturation: 0.68, lift: 0.1, crush: 0, shadow: NONE, highlight: NONE, mono: 0.5, toneShadow: [0.6, 1.05, 1.15], toneHighlight: [1.15, 1.02, 0.85], grain: 0.1, vignette: 0.45,
     lens: { halation: 0.4, halationTint: [1, 0.62, 0.3], mist: 0.3, dust: 0.5, grainSize: 2 } },
+  portra: { exposure: 1.05, contrast: 0.9, saturation: 0.85, lift: 0.09, crush: 0, shadow: NONE, highlight: NONE, mono: 0.4, toneShadow: [1.0, 1.0, 0.8], toneHighlight: [1.2, 1.05, 0.8], grain: 0.09, vignette: 0.4,
+    lens: { halation: 0.3, halationTint: [1, 0.7, 0.45], mist: 0.2, dust: 0.4, grainSize: 1.9 } },
+  dusk: { exposure: 1.06, contrast: 0.86, saturation: 0.8, lift: 0.1, crush: 0, shadow: NONE, highlight: NONE, mono: 0.5, toneShadow: [0.92, 0.8, 1.32], toneHighlight: [1.25, 0.95, 1.08], grain: 0.08, vignette: 0.42,
+    lens: { halation: 0.45, halationTint: [1, 0.66, 0.8], mist: 0.45, dust: 0.3, grainSize: 2 } },
 };
 
 /** What the brain knows of the song that its grade cares about. */
@@ -57,15 +87,19 @@ const NIGHT = /phonk|dark ?synth|darkwave|drill|trap|r&b|rnb|night ?drive|cyberp
 const LOFI = /lo-?fi|chillhop|chillwave|jazz ?hop|boom ?bap|bedroom|dream ?pop|indie|study/i;
 const NEON = /synth|vaporwave|retrowave|outrun|city pop|future funk|italo/i;
 
+const NEON_LOOK: readonly GenreGradeId[] = ['neon', 'outrun', 'vapor', 'cyber'];
+const NIGHT_DRIVE: readonly GenreGradeId[] = ['sodium', 'cinestill', 'mercury', 'drive'];
+const LO_FI: readonly GenreGradeId[] = ['peach', 'teal', 'portra', 'dusk'];
+
 function nightNeonGrades(wanted: GradeWanted): readonly GenreGradeId[] {
   const style = wanted.style ?? '';
   const where = `${wanted.subGenre ?? ''} ${wanted.genre}`;
   for (const said of [style, where]) {
-    if (NIGHT.test(said)) return ['sodium'];
-    if (LOFI.test(said)) return ['peach', 'teal'];
-    if (NEON.test(said) || /Electronic/i.test(said)) return ['neon'];
+    if (NIGHT.test(said)) return NIGHT_DRIVE;
+    if (LOFI.test(said)) return LO_FI;
+    if (NEON.test(said) || /Electronic/i.test(said)) return NEON_LOOK;
   }
-  return ['sodium'];
+  return NIGHT_DRIVE;
 }
 
 /** The grades a song of `board` may be dealt: from its style when that says which, else where it sits (Rock's General Rock is modern

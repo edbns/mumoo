@@ -89,13 +89,18 @@ export const BOARD_LEAVES_OUT: Readonly<Record<string, readonly ShelfRow[]>> = {
   'street-concrete': ['broken', 'ascii', 'screenshot', 'thermal'],
   'block-party': ['silhouette', 'screenshot'],
   'luxury-flex': ['broken', 'ascii', 'screenshot', 'thermal'],
-  'night-neon': ['broken', 'stutter', 'halftone', 'ascii', 'window', 'screenshot', 'pulise', 'thermal', 'sideways', 'fisheye', 'collage'],
+  'night-neon': ['broken', 'stutter', 'halftone', 'ascii', 'window', 'screenshot', 'pulise', 'thermal', 'sideways', 'collage', 'silhouette', 'typewriter'],
   'intimate-velvet': ['triptych', 'broken', 'halftone', 'stutter', 'bento', 'fisheye', 'sideways', 'thermal', 'screenshot', 'pulise', 'window'],
   'live-raw': ['pulise', 'window', 'screenshot', 'riso', 'sideways', 'fisheye', 'collage', 'silhouette'],
   'pop-studio': ['silhouette', 'broken', 'screenshot', 'halftone', 'stutter', 'thermal', 'sideways'],
   'horizon-soul': ['broken', 'stutter', 'thermal', 'sideways', 'window', 'pulise', 'screenshot', 'riso', 'fisheye', 'halftone'],
   'sad-melancholy': ['broken', 'stutter', 'thermal', 'sideways', 'pulise', 'screenshot', 'fisheye', 'halftone', 'bento'],
 };
+
+/** Templates a board's songs of some styles also never get (the owner's list of 5 Dec 2026): synthwave takes no Riso. Matched on the style, else the sub-genre. */
+export const STYLE_LEAVES_OUT: readonly { board: string; songs: RegExp; rows: readonly ShelfRow[] }[] = [
+  { board: 'night-neon', songs: /synth|vaporwave|retrowave|outrun/i, rows: ['riso'] },
+];
 
 /** What the person's own picture is: a photo (with its cut-out), or a video or GIF. */
 export type OwnKind = 'photo' | 'motion';
@@ -104,8 +109,10 @@ export type OwnKind = 'photo' | 'motion';
  * (Window, Pulse and Screenshot are made of the lyrics). With any picture of their own, only the rows that draw a picture
  * (Pulise takes none, so it leaves). With the song's mood board (`shelfBoard`), only the rows that board takes.
  */
-export const rowsFor = (noLyrics: boolean, own: OwnKind | null = null, board: string | null = null): readonly ShelfRowDef[] =>
-  SHELF_ROWS.filter(def => !(noLyrics && def.lyrics === 'always') && !(own && !def.picture) && !BOARD_LEAVES_OUT[board ?? '']?.includes(def.id));
+export const rowsFor = (noLyrics: boolean, own: OwnKind | null = null, board: string | null = null, style = ''): readonly ShelfRowDef[] => {
+  const styled = STYLE_LEAVES_OUT.filter(entry => entry.board === board && entry.songs.test(style)).flatMap(entry => entry.rows);
+  return SHELF_ROWS.filter(def => !(noLyrics && def.lyrics === 'always') && !(own && !def.picture) && !BOARD_LEAVES_OUT[board ?? '']?.includes(def.id) && !styled.includes(def.id));
+};
 const ROW_SIZE = 4;
 
 export type CreativesPackSlot = {

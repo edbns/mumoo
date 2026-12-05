@@ -41,40 +41,52 @@ test('a rock, metal or punk song gets the grades of its style, then of where it 
 
 test('a Night Drive, Neon & Lo-Fi song gets neon, the night drive or lo-fi from its style, then from where it sits', () => {
   const night = (style, subGenre, genre = 'Electronic') => grades.gradesFor('night-neon', { genre, subGenre, style });
-  assert.deepEqual(night('synthwave'), ['neon']);
-  assert.deepEqual(night('vaporwave'), ['neon']);
-  assert.deepEqual(night('retrowave'), ['neon']);
-  assert.deepEqual(night('chillsynth'), ['neon']);
-  assert.deepEqual(night('dark synthwave'), ['sodium'], 'dark synthwave drives at night');
-  assert.deepEqual(night('phonk'), ['sodium']);
-  assert.deepEqual(night('UK drill', 'Trap', 'Hip-Hop & Rap'), ['sodium']);
-  assert.deepEqual(night('trap music', 'Trap', 'Hip-Hop & Rap'), ['sodium']);
-  assert.deepEqual(night('alternative R&B', undefined, 'R&B'), ['sodium']);
-  assert.deepEqual(night('lofi hip-hop', 'Boom Bap / Lo-Fi', 'Hip-Hop & Rap'), ['peach', 'teal']);
-  assert.deepEqual(night('late night lo-fi'), ['peach', 'teal'], 'late-night lo-fi is lo-fi, not the drive');
-  assert.deepEqual(night('chillhop'), ['peach', 'teal']);
-  assert.deepEqual(night('chillwave'), ['peach', 'teal']);
-  assert.deepEqual(night(undefined, 'Synthwave / Vaporwave'), ['neon']);
-  assert.deepEqual(night(undefined, 'Boom Bap / Lo-Fi', 'Hip-Hop & Rap'), ['peach', 'teal']);
-  assert.deepEqual(night(undefined, 'Indie Pop', 'Pop'), ['peach', 'teal']);
-  assert.deepEqual(night(undefined, 'General Electronic'), ['neon']);
-  assert.deepEqual(night(undefined, 'Trap', 'Hip-Hop & Rap'), ['sodium']);
-  assert.deepEqual(night(undefined, undefined, 'Pop'), ['sodium'], 'the board is the night drive first');
+  const NEON = ['neon', 'outrun', 'vapor', 'cyber'];
+  const DRIVE = ['sodium', 'cinestill', 'mercury', 'drive'];
+  const LOFI = ['peach', 'teal', 'portra', 'dusk'];
+  assert.deepEqual(night('synthwave'), NEON);
+  assert.deepEqual(night('vaporwave'), NEON);
+  assert.deepEqual(night('retrowave'), NEON);
+  assert.deepEqual(night('chillsynth'), NEON);
+  assert.deepEqual(night('dark synthwave'), DRIVE, 'dark synthwave drives at night');
+  assert.deepEqual(night('darksynth'), DRIVE);
+  assert.deepEqual(night('melodic trap', 'Trap', 'Hip-Hop & Rap'), DRIVE);
+  assert.deepEqual(night('phonk'), DRIVE);
+  assert.deepEqual(night('UK drill', 'Trap', 'Hip-Hop & Rap'), DRIVE);
+  assert.deepEqual(night('trap music', 'Trap', 'Hip-Hop & Rap'), DRIVE);
+  assert.deepEqual(night('alternative R&B', undefined, 'R&B'), DRIVE);
+  assert.deepEqual(night('lofi hip-hop', 'Boom Bap / Lo-Fi', 'Hip-Hop & Rap'), LOFI);
+  assert.deepEqual(night('late night lo-fi'), LOFI, 'late-night lo-fi is lo-fi, not the drive');
+  assert.deepEqual(night('chillhop'), LOFI);
+  assert.deepEqual(night('chillwave'), LOFI);
+  assert.deepEqual(night(undefined, 'Synthwave / Vaporwave'), NEON);
+  assert.deepEqual(night(undefined, 'Boom Bap / Lo-Fi', 'Hip-Hop & Rap'), LOFI);
+  assert.deepEqual(night(undefined, 'Indie Pop', 'Pop'), LOFI);
+  assert.deepEqual(night(undefined, 'General Electronic'), NEON);
+  assert.deepEqual(night(undefined, 'Trap', 'Hip-Hop & Rap'), DRIVE);
+  assert.deepEqual(night(undefined, undefined, 'Pop'), DRIVE, 'the board is the night drive first');
 });
 
 test('Night Drive, Neon & Lo-Fi\'s grades look like their references', () => {
   const G = grades.GENRE_GRADES;
   assert.ok(G.neon.toneShadow[2] > G.neon.toneShadow[1] * 2 && G.neon.toneShadow[0] > G.neon.toneShadow[1] * 2, 'neon\'s blacks are violet');
   assert.ok(G.neon.saturation > 1.3 && G.neon.lens.star > 0, 'neon is saturated, with a star on its lights');
-  assert.ok(G.sodium.toneShadow[2] > 1.4 && G.sodium.toneHighlight[0] > G.sodium.toneHighlight[2] * 1.6, 'navy shadows, amber light');
+  assert.ok(G.sodium.mono >= 0.5 && Math.max(...G.sodium.toneShadow) < 0.85 && G.sodium.toneHighlight[0] > G.sodium.toneHighlight[2] * 3, 'sodium: nearly one amber colour over dark blacks');
   assert.ok(G.sodium.lens.streak > 0 && G.sodium.crush > 0, 'the night drive\'s blacks are crushed, its lights streak');
   for (const id of ['peach', 'teal']) assert.ok(G[id].lift >= 0.1 && G[id].contrast < 1 && G[id].lens.mist > 0 && G[id].lens.dust > 0, `${id} is milky and soft, with dust`);
   assert.ok(G.peach.osd && G.peach.lens.warble > 0, 'warm lo-fi is a worn tape, played back');
   assert.ok(G.teal.toneShadow[2] > G.teal.toneShadow[0] && G.teal.toneHighlight[0] > G.teal.toneHighlight[2], 'cold lo-fi: teal shadows, orange windows');
-  for (const id of ['neon', 'sodium', 'peach', 'teal']) {
+  for (const id of ['neon', 'outrun', 'vapor', 'cyber', 'sodium', 'cinestill', 'mercury', 'drive', 'peach', 'teal', 'portra', 'dusk']) {
     const black = G[id].lift * Math.min(...G[id].toneShadow);
     assert.ok(black > 0 && black < 0.15, `${id}'s blacks are tinted, never grey and never milky white (${black})`);
   }
+  assert.ok(G.cinestill.lens.halation >= 0.8 && G.cinestill.lens.halationTint[0] > 4 * G.cinestill.lens.halationTint[1], 'CineStill\'s red halation');
+  assert.ok(G.mercury.saturation < 0.8 && G.mercury.toneHighlight[1] > G.mercury.toneHighlight[0], 'mercury vapour is cold, green and drained');
+  assert.ok(G.outrun.toneHighlight[0] > G.outrun.toneHighlight[2] * 2 && G.outrun.toneShadow[2] > G.outrun.toneShadow[1] * 3, 'outrun: violet night, sunset light');
+  assert.ok(G.vapor.contrast < 1 && G.vapor.lens.mist >= 0.4, 'vaporwave is hazy and soft');
+  const looks = ['neon', 'outrun', 'vapor', 'cyber', 'sodium', 'cinestill', 'mercury', 'drive', 'peach', 'teal', 'portra', 'dusk'].map(id => JSON.stringify([G[id].toneShadow, G[id].toneHighlight]));
+  assert.equal(new Set(looks).size, looks.length, 'no two looks share their colour');
+  for (const id of ['outrun', 'cyber', 'sodium', 'mercury', 'drive', 'teal', 'dusk']) assert.ok(G[id].mono >= 0.4, `${id} drains the clip's own colour, so its own shows whatever was filmed`);
   assert.equal(grades.gradeShowsPlay('peach'), true);
   assert.equal(grades.gradeShowsPlay('sodium'), false);
   assert.equal(grades.gradeShowsPlay(undefined), false);

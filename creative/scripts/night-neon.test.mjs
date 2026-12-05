@@ -1,6 +1,7 @@
 /**
  * Night Drive, Neon & Lo-Fi (the owner's of 5 Dec 2026): about one template in five plays one library clip alone, looped when shorter
- * than the card; the rest edit four to six pictures with the cuts they always had. No ASCII, Broken Screen, Halftone or Stutter.
+ * than the card; the rest edit four to six pictures with the cuts they always had. No ASCII, Broken Screen, Halftone, Stutter, Silhouette
+ * or Typewriter, and no Riso for synthwave. Every lo-fi but boom bap, melodic trap and synthwave belong to it alone.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import { reelIds } from '../netlify/lib/reel.mjs';
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
 const director = await server.ssrLoadModule('/src/pack-director.ts');
 const pack = await server.ssrLoadModule('/src/creatives-pack.ts');
+const boards = await server.ssrLoadModule('/src/boards.ts');
 await server.close();
 
 test('one take: the first clip plays the whole card with no cut, from its first shot, and loops when shorter', () => {
@@ -45,11 +47,16 @@ function profile(sha) {
 
 test('a Night Drive, Neon & Lo-Fi shelf: reels of four to six, about one template in five a single clip, never a split screen', () => {
   const rows = pack.rowsFor(false, null, 'night-neon').map(def => def.id);
-  for (const gone of ['ascii', 'broken', 'halftone', 'stutter']) assert.ok(!rows.includes(gone), gone);
+  for (const gone of ['ascii', 'broken', 'halftone', 'stutter', 'silhouette', 'typewriter']) assert.ok(!rows.includes(gone), gone);
+  assert.ok(rows.includes('fisheye') && rows.includes('riso'), 'Fisheye is back; lo-fi keeps Riso');
+  for (const style of ['synthwave', 'vaporwave', 'chillsynth', 'outrun', 'Synthwave / Vaporwave']) {
+    assert.ok(!pack.rowsFor(false, null, 'night-neon', style).some(def => def.id === 'riso'), `${style} takes no Riso`);
+  }
+  assert.ok(pack.rowsFor(false, null, 'street-concrete', 'synthwave').some(def => def.id === 'riso'), 'only on its own board');
   let takes = 0;
   let edits = 0;
   for (let song = 0; song < 6; song++) {
-    for (const row of ['photography', 'triptych', 'grain', 'frame', 'typewriter', 'thermal', 'riso', 'window']) {
+    for (const row of ['photography', 'triptych', 'grain', 'frame', 'fisheye', 'thermal', 'riso', 'window']) {
       for (const slot of pack.recommendRow(row, profile(String(song).repeat(64)), 0, [], LIBRARY)) {
         if (!slot.reelIds) continue;
         assert.equal(slot.board, 'night-neon');
@@ -66,6 +73,27 @@ test('a Night Drive, Neon & Lo-Fi shelf: reels of four to six, about one templat
     }
   }
   assert.ok(takes > 0 && takes < edits / 2, `${takes} one takes, ${edits} edits`);
+});
+
+test('every lo-fi but boom bap, melodic trap and synthwave go to Night Drive, Neon & Lo-Fi alone; trap, drill and boom bap stay on the street', () => {
+  const song = (style, subGenre, genre = 'Hip-Hop & Rap') => ({ genre, subGenre: subGenre ?? '', ...(style ? { style } : {}) });
+  const items = boards.BOARDS.flatMap(board => Array.from({ length: 8 }, (_, i) => ({ id: `${board.id}-${i}`, boards: [board.id] })));
+  const own = [
+    song('lofi hip-hop', 'Boom Bap / Lo-Fi'), song('late night lo-fi', 'Boom Bap / Lo-Fi'), song('lo-fi music', 'General Electronic', 'Electronic'),
+    song('lo-fi house', 'House', 'Electronic'), song('chillhop', 'Boom Bap / Lo-Fi'), song('chillwave', 'Indie Pop', 'Pop'), song('vaportrap', 'Trap'),
+    song('melodic trap', 'Trap'), song('synthwave', 'General Electronic', 'Electronic'), song('darksynth', 'General Electronic', 'Electronic'),
+    song('outrun', undefined, 'Electronic'), song(undefined, 'Synthwave / Vaporwave', 'Electronic'),
+  ];
+  for (const wanted of own) {
+    assert.equal(boards.soundBoard(wanted, 'song')?.id, 'night-neon', wanted.style ?? wanted.subGenre);
+    assert.deepEqual(boards.songCrate(wanted, items, 'song').map(board => board.id), ['night-neon'], `${wanted.style ?? wanted.subGenre}: no mixing`);
+  }
+  for (const wanted of [song('trap music', 'Trap'), song('UK drill', 'Trap'), song('drill', 'Trap'), song('boom bap', 'Boom Bap / Lo-Fi'), song(undefined, 'Boom Bap / Lo-Fi'), song(undefined, 'Trap')]) {
+    assert.notEqual(boards.soundBoard(wanted, 'song')?.id, 'night-neon', wanted.style ?? wanted.subGenre);
+    const crate = boards.songCrate(wanted, items, 'song').map(board => board.id);
+    assert.ok(crate.includes('street-concrete'), `${wanted.style ?? wanted.subGenre}: ${crate}`);
+    assert.ok(!crate.includes('night-neon'), `${wanted.style ?? wanted.subGenre}: never with Night Drive, Neon & Lo-Fi`);
+  }
 });
 
 test('a one-take card is sent with its one clip; any other reel still needs two', () => {
