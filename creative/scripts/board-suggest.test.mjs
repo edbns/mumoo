@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BOARDS } from '../netlify/lib/boards.mjs';
-import { ALSO, NEAREST, SUGGEST, alsoFits, learnedShares, neighbours, suggestBoards } from '../netlify/lib/board-suggest.mjs';
+import { ALSO, NEAREST, SUGGEST, alsoFits, learnedShares, suggestBoards } from '../netlify/lib/board-suggest.mjs';
 import { described } from '../netlify/lib/library.mjs';
 
 /** A unit-length likeness pointing mostly along `axis` (with a little of `lean`), in 8 numbers. */
@@ -74,20 +74,17 @@ test('a filed item also fits the boards SigLIP sees and its look-alikes hold, be
   assert.deepEqual(alsoFits(item, []), []);
 });
 
-test('each item\'s nearest are worked out once, the same as comparing it with every other, and a new item joins its look-alikes\' lists', () => {
-  const random = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const next = random(7);
-  const unit = () => { const vector = Array.from({ length: 8 }, () => next() - 0.5); const length = Math.hypot(...vector); return vector.map(value => value / length); };
-  const items = Array.from({ length: NEAREST + 30 }, (_, at) => ({ id: `n${String(at).padStart(3, '0')}`, embedding: unit() }));
+test('look-alikes handed over with their likeness (as the listing does, reading no embeddings) suggest what the embeddings do', () => {
   const dot = (a, b) => a.reduce((sum, value, at) => sum + value * b[at], 0);
-  const brute = (item, all) => all.filter(other => other.id !== item.id).sort((a, b) => dot(item.embedding, b.embedding) - dot(item.embedding, a.embedding)).slice(0, NEAREST).map(other => other.id);
-  const near = neighbours(items);
-  for (const item of items) assert.deepEqual(near.get(item.id), brute(item, items), item.id);
-  const twin = { id: 'twin', embedding: items[3].embedding.map((value, at) => value + (at === 0 ? 0.001 : 0)) };
-  const grown = neighbours([...items, twin]);
-  assert.equal(grown.get(items[3].id)[0], 'twin');
-  assert.deepEqual(grown.get('twin'), brute(twin, [...items, twin]));
-  assert.ok(!neighbours(items.slice(1)).get(items[3].id).includes(items[0].id), 'a removed item leaves the lists');
+  const answered = [...many.slice(0, 30), ...filedOn(['sunset-coast', 'live-raw'], 0, 6, 200)].map(other => ({ ...other, notBoards: [] }));
+  for (const embedding of [like(0), like(1), like(0, 1, 0.45)]) {
+    const item = { id: 'x', embedding, boards: ['sunset-coast'], board_odds: { 'live-raw': 0.5 } };
+    const liked = (list) => list.map(({ embedding: other, ...rest }) => ({ ...rest, like: dot(embedding, other) }));
+    const listed = { id: item.id, boards: item.boards, board_odds: item.board_odds, embedded: true };
+    assert.deepEqual(suggestBoards(listed, liked(many), many.length), suggestBoards(item, many));
+    assert.deepEqual(alsoFits(listed, liked(answered)), alsoFits(item, answered));
+  }
+  assert.equal(NEAREST, 16);
 });
 
 test('a board the admin keeps putting look-alikes on is offered even when SigLIP does not see its description', () => {

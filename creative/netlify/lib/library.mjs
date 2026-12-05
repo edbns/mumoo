@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from './person.mjs';
 import { askPrepare, startPrepare } from './prepare.mjs';
 import { APART_BOARDS, BOARDS } from './boards.mjs';
-import { alsoFits, neighbours, suggestBoards } from './board-suggest.mjs';
+import { NEAREST, alsoFits, suggestBoards } from './board-suggest.mjs';
 import { ANGLES, SUBJECTS } from './subjects.mjs';
 import { jpegColours } from './colours.mjs';
 import { deleteObject, getObject, objectSize, signedDownload, signedUpload } from './storage.mjs';
@@ -88,7 +88,22 @@ const STALE_MS = 60 * 60 * 1000;
 /** Still to be looked at by our models (for its looks, likeness and the reader's subject), so the admin page asks again soon. */
 const looking = (row) => row.arrived && !row.problem && (!row.ready || (unread(row) && row.look_tries < LOOK_TRIES));
 /** Not yet fully looked at: no looks, no likeness, or no word from the reader (which may have been too busy: it is asked again). */
-const unread = (row) => row.looks === null || row.embedding === null || row.reading === null;
+const unread = (row) => row.looks === null || !(row.embedded ?? row.embedding) || row.reading === null;
+
+/**
+ * The cards' links, signed for half an hour and handed out again for ten minutes while the function stays warm (signing every link of
+ * every listing took seconds): the admin page keeps a link ten minutes more at most, so none it shows is ever past its time.
+ */
+const LINK_SECONDS = 30 * 60;
+const LINK_REUSE_MS = 10 * 60 * 1000;
+const links = new Map();
+async function linkTo(key) {
+  const kept = links.get(key);
+  if (kept && Date.now() - kept.at < LINK_REUSE_MS) return kept.url;
+  const url = await signedDownload(key, null, LINK_SECONDS);
+  links.set(key, { url, at: Date.now() });
+  return url;
+}
 
 const asItem = async (row, suggestion = null, also = []) => ({
   id: row.id,
@@ -131,10 +146,10 @@ const asItem = async (row, suggestion = null, also = []) => ({
   /** Its main colours (`measureColours`), largest first, once measured. */
   colours: row.colours?.palette ?? null,
   /** The file as uploaded, for checking it whole (a MOV may not play in every browser). */
-  url: await signedDownload(keyOf(row.id), null),
+  url: await linkTo(keyOf(row.id)),
   /** Once a video or GIF is prepared: its still and its light, muted copy, what the cards load instead of the upload. */
-  poster: row.kind !== 'photo' && row.ready ? await signedDownload(posterKey(row.id), null) : null,
-  preview: row.kind !== 'photo' && row.ready ? await signedDownload(row.small ? smallKey(row.id) : motionKey(row.id), null) : null,
+  poster: row.kind !== 'photo' && row.ready ? await linkTo(posterKey(row.id)) : null,
+  preview: row.kind !== 'photo' && row.ready ? await linkTo(row.small ? smallKey(row.id) : motionKey(row.id)) : null,
 });
 
 /**
@@ -253,11 +268,74 @@ export async function saveDescribed(id, done) {
   const { looks, seen, boardOdds, embedding, reading } = described(done);
   await db()`
     update library_items set looks = ${JSON.stringify(looks)}::jsonb, seen = ${seen}, board_odds = ${JSON.stringify(boardOdds)}::jsonb,
-      embedding = ${embedding}, reading = ${reading && JSON.stringify(reading)}::jsonb, prepare_job = null,
+      embedding = ${embedding}, likeness = ${embedding}::real[]::vector, reading = ${reading && JSON.stringify(reading)}::jsonb, prepare_job = null,
       subject = case when subject_set then subject else ${reading?.subject ?? null} end,
       angle = case when subject_set then angle else ${reading?.angle ?? null} end,
       subject_agrees = ${reading?.agrees ?? null}
     where id = ${id}`;
+  if (embedding) await placeNear(id);
+}
+
+/**
+ * Works out the `NEAREST` look-alikes of each of `ids` in the database (pgvector; embeddings are unit length, so the inner product is
+ * their likeness). Never throws: an item left without them is filled by the next listing.
+ */
+async function findNear(ids) {
+  if (!ids.length) return;
+  try {
+    await db()`
+      update library_items i set near = n.ids, near_like = n.likes, near_at = now()
+      from (
+        select x.id, array_agg(o.id order by o.rank) as ids, array_agg(o.like order by o.rank) as likes
+        from library_items x
+        cross join lateral (
+          select o.id, o.likeness <#> x.likeness as rank, -(o.likeness <#> x.likeness) as like
+          from library_items o
+          where o.id <> x.id and o.arrived and o.likeness is not null and vector_dims(o.likeness) = vector_dims(x.likeness)
+          order by rank limit ${NEAREST}
+        ) o
+        where x.id = any (${ids}::uuid[]) and x.likeness is not null
+        group by x.id
+      ) n
+      where i.id = n.id`;
+  } catch (cause) {
+    console.error('library look-alikes:', cause);
+  }
+}
+
+/** A newly read item: its own look-alikes, and it joins the look-alikes of every item it is closer to than their last one. */
+async function placeNear(id) {
+  try {
+    const sql = db();
+    await findNear([id]);
+    const closer = await sql`
+      select o.id, o.near, o.near_like, -(o.likeness <#> m.likeness) as like from library_items o, library_items m
+      where m.id = ${id} and o.id <> m.id and o.near is not null and o.likeness is not null and vector_dims(o.likeness) = vector_dims(m.likeness)
+        and not (${id}::uuid = any (o.near)) and (cardinality(o.near) < ${NEAREST} or -(o.likeness <#> m.likeness) > o.near_like[${NEAREST}])`;
+    if (!closer.length) return;
+    const lists = closer.map(row => {
+      const entries = row.near.map((other, at) => ({ id: other, like: row.near_like[at] }));
+      const at = entries.findIndex(entry => entry.like < row.like);
+      entries.splice(at < 0 ? entries.length : at, 0, { id, like: row.like });
+      const kept = entries.slice(0, NEAREST);
+      return { id: row.id, near: kept.map(entry => entry.id), likes: kept.map(entry => entry.like) };
+    });
+    await sql`
+      update library_items i set near_at = now(),
+        near = array(select value::uuid from jsonb_array_elements_text(v.near) with ordinality as e(value, at) order by at),
+        near_like = array(select value::real from jsonb_array_elements_text(v.likes) with ordinality as e(value, at) order by at)
+      from jsonb_to_recordset(${JSON.stringify(lists)}::jsonb) as v(id uuid, near jsonb, likes jsonb)
+      where i.id = v.id`;
+  } catch (cause) {
+    console.error('library look-alikes:', cause);
+  }
+}
+
+/** Items read before their look-alikes were kept (or whose working-out failed), a batch at a time. */
+export async function fillMissingNear(limit = 20) {
+  const rows = await db()`select id from library_items where arrived and likeness is not null and near is null order by created_at desc limit ${limit}`;
+  await findNear(rows.map(row => row.id));
+  return rows.length;
 }
 
 /**
@@ -328,18 +406,16 @@ async function prepareWaiting() {
 /** A safety cap on one listing, far above the library: a smaller one silently hid the oldest items (and their boards) once the library outgrew it. */
 const LIBRARY_MAX = 10_000;
 
-/**
- * Each item's SigLIP embedding, kept between listings while the function stays warm. They are most of the table's bytes (seconds to read
- * every time), and one never changes once it is written, so a listing reads only those it has not seen.
- */
-const embeddings = new Map();
+/** Each item's look-alikes as last read (`near_at` says when they last changed), kept while the function stays warm: a listing reads
+ *  only those that changed. */
+const nearKept = new Map();
 
 /**
  * The board suggestions of the last listing and what they were worked out from, kept while the function stays warm: they compare every
  * item with every other (seconds), and the same filings and readings always give the same ones.
  */
 let hinted = { from: '', hints: new Map() };
-const hintsFrom = (rows) => rows.map(row => `${row.id}:${row.status}:${row.boards}:${row.not_boards}:${row.embedded}:${JSON.stringify(row.board_odds)}`).join('|');
+const hintsFrom = (rows) => rows.map(row => `${row.id}:${row.status}:${row.boards}:${row.not_boards}:${row.embedded}:${row.near_at?.valueOf()}:${JSON.stringify(row.board_odds)}`).join('|');
 
 /** Every item that has arrived (newest first) and the tag pool with how many items use each tag. */
 export async function listLibrary() {
@@ -347,22 +423,28 @@ export async function listLibrary() {
   const stale = await sql`delete from library_items where arrived = false and created_at < now() - ${`${STALE_MS} milliseconds`}::interval returning id`;
   await Promise.all(stale.map(row => deleteObject(keyOf(row.id)).catch(() => undefined)));
   await prepareWaiting();
+  await fillMissingNear();
   const rows = await sql`
     select id, kind, content_type, bytes, status, attitudes, tags, genre, sub_genre, source_note, cleared_by, cleared_at, arrived, created_at, ready,
       prepare_job, shots, problem, prepare_at, cutout, cutout_tries, width, height, looks, seen, look_tries, boards, board_odds, reading, not_boards,
-      colours, colour_tries, small, subject, angle, subject_agrees, subject_set, embedding is not null as embedded
+      colours, colour_tries, small, subject, angle, subject_agrees, subject_set, embedding is not null as embedded, near_at
     from library_items where arrived order by created_at desc limit ${LIBRARY_MAX}`;
-  const unread = rows.filter(row => row.embedded && !embeddings.has(row.id)).map(row => row.id);
-  if (unread.length) for (const row of await sql`select id, embedding from library_items where id = any (${unread}::uuid[])`) embeddings.set(row.id, row.embedding);
-  for (const row of rows) row.embedding = row.embedded ? embeddings.get(row.id) ?? null : null;
-  const filed = rows.filter(row => row.boards?.length && row.embedding).map(row => ({ id: row.id, embedding: row.embedding, boards: row.boards }));
-  const answered = rows.filter(row => row.embedding && (row.boards?.length || row.not_boards?.length)).map(row => ({ id: row.id, embedding: row.embedding, boards: row.boards ?? [], notBoards: row.not_boards ?? [] }));
+  const changed = rows.filter(row => row.near_at && nearKept.get(row.id)?.at !== row.near_at.valueOf()).map(row => row.id);
+  if (changed.length) {
+    for (const row of await sql`select id, near, near_like, near_at from library_items where id = any (${changed}::uuid[])`) {
+      nearKept.set(row.id, { at: row.near_at?.valueOf(), near: row.near ?? [], likes: row.near_like ?? [] });
+    }
+  }
   const from = hintsFrom(rows);
   if (hinted.from !== from) {
-    const near = neighbours(rows);
-    const filedById = new Map(filed.map(item => [item.id, item]));
-    const answeredById = new Map(answered.map(item => [item.id, item]));
-    const nearOf = (row, byId) => (near.get(row.id) ?? []).map(id => byId.get(id)).filter(Boolean);
+    const filed = rows.filter(row => row.boards?.length && row.embedded);
+    const filedById = new Map(filed.map(row => [row.id, { id: row.id, boards: row.boards }]));
+    const answeredById = new Map(rows.filter(row => row.embedded && (row.boards?.length || row.not_boards?.length))
+      .map(row => [row.id, { id: row.id, boards: row.boards ?? [], notBoards: row.not_boards ?? [] }]));
+    const nearOf = (row, byId) => {
+      const kept = nearKept.get(row.id);
+      return kept ? kept.near.flatMap((id, at) => (byId.has(id) ? [{ ...byId.get(id), like: kept.likes[at] }] : [])) : [];
+    };
     hinted = { from, hints: new Map(rows.map(row => [row.id, {
       suggestion: row.boards?.length || row.status === 'hidden' ? null : suggestBoards(row, nearOf(row, filedById), filed.length),
       also: row.boards?.length && row.status !== 'hidden' ? alsoFits(row, nearOf(row, answeredById)) : [],
@@ -487,8 +569,9 @@ export async function changeItem(id, change) {
 
 export async function removeItem(id) {
   const [row] = await db()`delete from library_items where id = ${id} returning id`;
-  embeddings.delete(id);
+  nearKept.delete(id);
   if (!row) return false;
+  await findNear((await db()`select id from library_items where ${id}::uuid = any (near)`).map(other => other.id));
   await Promise.all([keyOf(id), motionKey(id), posterKey(id), cutoutKey(id), smallKey(id)].map(key => deleteObject(key).catch(() => undefined)));
   return true;
 }

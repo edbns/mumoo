@@ -19,51 +19,15 @@ const dot = (a, b) => {
 };
 
 /**
- * Each item's `NEAREST` most alike items, by id, most first. A listing hands an item's suggestions only these: an embedding never
- * changes, so they are worked out once per item while the function stays warm (comparing every item with every other at each listing
- * took most of a minute), and the five nearest filed, or three nearest answered, are all but always among them.
+ * How many look-alikes each item keeps (`library_items.near`, with how alike each is in `near_like`), worked out once when it is read:
+ * the five nearest filed, or three nearest answered, are all but always among them (16 suggest the same as all 2,994 filed items did).
+ * An item handed to the suggestions may carry its likeness to the item as `like` instead of an embedding.
  */
-export const NEAREST = 48;
-const nearest = new Map();
+export const NEAREST = 16;
 
-/** `items` (`{ id, embedding }`) each with the ids of its `NEAREST` most alike others; items new since the last call are compared once. */
-export function neighbours(items) {
-  const known = new Map(items.filter(item => item.embedding?.length).map(item => [item.id, item.embedding]));
-  for (const id of nearest.keys()) if (!known.has(id)) nearest.delete(id);
-  const ids = [...known.keys()];
-  const fresh = ids.flatMap((id, at) => (nearest.has(id) ? [] : [at]));
-  if (fresh.length) {
-    const size = known.get(ids[fresh[0]]).length;
-    const flat = new Float32Array(ids.length * size);
-    const lists = ids.map(id => nearest.get(id) ?? []);
-    const floor = lists.map(list => (list.length === NEAREST ? list[NEAREST - 1].like : -Infinity));
-    ids.forEach((id, at) => { const embedding = known.get(id); if (embedding.length === size) flat.set(embedding, at * size); else floor[at] = Infinity; });
-    const add = (at, id, like) => {
-      const list = lists[at];
-      let place = list.length;
-      while (place > 0 && list[place - 1].like < like) place--;
-      list.splice(place, 0, { id, like });
-      if (list.length > NEAREST) list.pop();
-      if (list.length === NEAREST) floor[at] = list[NEAREST - 1].like;
-    };
-    const isFresh = new Uint8Array(ids.length);
-    for (const at of fresh) isFresh[at] = 1;
-    for (const at of fresh) {
-      if (floor[at] === Infinity) continue;
-      const from = at * size;
-      for (let other = 0; other < ids.length; other++) {
-        if (other === at || (isFresh[other] && other < at) || floor[other] === Infinity) continue;
-        const to = other * size;
-        let like = 0;
-        for (let k = 0; k < size; k++) like += flat[from + k] * flat[to + k];
-        if (like > floor[at]) add(at, ids[other], like);
-        if (like > floor[other]) add(other, ids[at], like);
-      }
-    }
-    ids.forEach((id, at) => nearest.set(id, lists[at]));
-  }
-  return new Map(ids.map(id => [id, nearest.get(id).filter(entry => known.has(entry.id)).map(entry => entry.id)]));
-}
+/** It has a likeness: an embedding, or (from the listing, which reads none) `embedded`. */
+const likened = item => Boolean(item.embedding?.length || item.embedded);
+const comparable = (item, other) => other.like !== undefined || (item.embedding?.length > 0 && other.embedding?.length === item.embedding.length);
 
 /** The `count` entries most alike, most first, ties in their order: what sorting them all and keeping the first `count` gives. */
 function mostAlike(entries, count) {
@@ -83,12 +47,12 @@ function mostAlike(entries, count) {
  * the whole library listing asks it of every item against every other.
  */
 function likenessTo(item, others) {
-  const known = new Map(others.map(other => [other.id, dot(item.embedding, other.embedding)]));
-  return other => known.get(other.id) ?? dot(item.embedding, other.embedding);
+  const known = new Map(others.map(other => [other.id, other.like ?? dot(item.embedding, other.embedding)]));
+  return other => known.get(other.id) ?? other.like ?? dot(item.embedding, other.embedding);
 }
 
 /** Of the `nearest` filed items most like this one, each board's share of their likeness (the closest count most). */
-export function learnedShares(embedding, filed, like = other => dot(embedding, other.embedding)) {
+export function learnedShares(embedding, filed, like = other => other.like ?? dot(embedding, other.embedding)) {
   const near = mostAlike(filed.map(other => ({ boards: other.boards, like: like(other) })), SUGGEST.nearest);
   if (!near.length) return {};
   const weights = near.map(entry => Math.exp((entry.like - near[0].like) / SUGGEST.sharpness));
@@ -98,8 +62,7 @@ export function learnedShares(embedding, filed, like = other => dot(embedding, o
   return shares;
 }
 
-const lookAlikes = (item, filed) => (item.embedding?.length
-  ? filed.filter(other => other.id !== item.id && other.embedding?.length === item.embedding.length && other.boards.length) : []);
+const lookAlikes = (item, filed) => (likened(item) ? filed.filter(other => other.id !== item.id && comparable(item, other) && other.boards.length) : []);
 
 /**
  * `{ boards, sure }` for `item` (`embedding`, `board_odds` as stored), against `filed` (`{ id, embedding, boards }` of the items the admin
@@ -108,7 +71,7 @@ const lookAlikes = (item, filed) => (item.embedding?.length
  */
 export function suggestBoards(item, filed, filedCount) {
   const seen = item.board_odds ?? {};
-  if (!item.embedding?.length && !Object.keys(seen).length) return null;
+  if (!likened(item) && !Object.keys(seen).length) return null;
   const others = lookAlikes(item, filed);
   const shares = others.length ? learnedShares(item.embedding, others) : {};
   const learned = Math.min(1, (others.length && (filedCount ?? others.length)) / SUGGEST.fullyLearned) * SUGGEST.learnedWeight;
@@ -154,10 +117,10 @@ export function alsoFits(item, answered) {
 }
 
 /** Of the look-alikes the admin put on `board` or turned down for it, the turned-down ones' share of their likeness. */
-function refusedShare(item, board, answered, like = other => dot(item.embedding, other.embedding)) {
-  if (!item.embedding?.length) return 0;
+function refusedShare(item, board, answered, like = other => other.like ?? dot(item.embedding, other.embedding)) {
+  if (!likened(item)) return 0;
   const near = mostAlike(answered
-    .filter(other => other.id !== item.id && other.embedding?.length === item.embedding.length && (other.boards.includes(board) || other.notBoards.includes(board)))
+    .filter(other => other.id !== item.id && comparable(item, other) && (other.boards.includes(board) || other.notBoards.includes(board)))
     .map(other => ({ refused: other.notBoards.includes(board), like: like(other) }))
     .filter(entry => entry.like >= ALSO.alike), ALSO.nearest);
   if (!near.length) return 0;

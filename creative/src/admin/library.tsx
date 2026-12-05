@@ -891,7 +891,7 @@ const NO_BOARD = '__none__';
 /** In the board filter: the items whose subject our two models disagree on (`subjectDoubted`). */
 const SUBJECT_CHECK = '__subject__';
 
-/** An item's link works for 15 minutes: within this, a card keeps the one it shows, so asking the library again does not reload every picture. */
+/** An item's link works for half an hour: within this, a card keeps the one it shows, so asking the library again does not reload every picture. */
 const KEEP_LINKS_MS = 10 * 60 * 1000;
 /** The library is asked again this long after the last change (what our models offer depends on every answer), once. */
 const SETTLE_MS = 2500;
@@ -966,6 +966,22 @@ export function LibraryView({ initialStatus, onChanged }: { initialStatus?: Stat
   useEffect(() => () => window.clearTimeout(settle.current), []);
 
   useEffect(() => { loadLibrary().then(take, (cause: Error) => setError(cause.message)); }, []);
+  // The cards' links last half an hour (library.mjs): an open page gets new ones every ten minutes, when it is looked at again, and
+  // when a picture whose link is old will not load.
+  useEffect(() => {
+    const stale = () => linksAt.current > 0 && Date.now() - linksAt.current > KEEP_LINKS_MS;
+    const renew = () => { if (stale()) void refresh(); };
+    const failed = (event: Event) => { if (event.target instanceof HTMLImageElement || event.target instanceof HTMLVideoElement) renew(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') renew(); };
+    const timer = window.setInterval(renew, 60_000);
+    document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('error', failed, true);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('error', failed, true);
+    };
+  }, []);
   // Our worker is preparing or our models are looking at something: look again until they are done (or have said why they cannot be).
   const waiting = Boolean(library?.items.some(item => item.looking));
   useEffect(() => {
