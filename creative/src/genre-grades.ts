@@ -26,11 +26,16 @@
  *     teal       cold: lifted teal shadows, orange windows, a mist and a little dust
  *     portra     faded portrait film: creamy warm light, soft olive shadows, grain and dust
  *     dusk       the lavender hour: lilac shadows, rose light, a heavy mist
+ *   Retro, on every look of the board (the owner's VIDEO STYLES edits of 5 Dec 2026): the whole picture washed in one colour, soft and
+ *   glowing, glitter twinkling on its lights, played back off a tape
+ *     retropink    rose pink
+ *     retropurple  violet
+ *     retroblue    icy blue
  */
 import type { PresetLook } from './preset-motion';
 
 export const GENRE_GRADE_IDS = ['steel', 'blood', 'silver', 'film', 'xerox', 'acid', 'neon', 'outrun', 'vapor', 'cyber', 'sodium', 'cinestill', 'mercury', 'drive',
-  'peach', 'teal', 'portra', 'dusk'] as const;
+  'peach', 'teal', 'portra', 'dusk', 'retropink', 'retropurple', 'retroblue'] as const;
 export type GenreGradeId = (typeof GENRE_GRADE_IDS)[number];
 export const isGenreGradeId = (value: unknown): value is GenreGradeId => GENRE_GRADE_IDS.includes(value as GenreGradeId);
 
@@ -39,7 +44,7 @@ export const isGenreGradeId = (value: unknown): value is GenreGradeId => GENRE_G
 type GradeColour = Pick<PresetLook, 'exposure' | 'contrast' | 'saturation' | 'lift' | 'crush' | 'shadow' | 'highlight' | 'mono'>
   & Required<Pick<PresetLook, 'toneShadow' | 'toneHighlight'>> & { grain: number; vignette: number; lens?: GradeLens; osd?: true };
 /** A grade's own light and texture, at least as strong as the preset's (its colours replace the preset's); `osd` lays a tape's PLAY display over it. */
-type GradeLens = Partial<Pick<PresetLook, 'halation' | 'halationTint' | 'streak' | 'star' | 'mist' | 'dust' | 'warble' | 'chroma' | 'tracking' | 'scan' | 'soften' | 'grainSize' | 'leakTint'>>;
+type GradeLens = Partial<Pick<PresetLook, 'halation' | 'halationTint' | 'streak' | 'star' | 'mist' | 'dust' | 'warble' | 'chroma' | 'tracking' | 'scan' | 'soften' | 'grainSize' | 'leakTint' | 'sparkle'>>;
 const NONE = [0, 0, 0] as const;
 export const GENRE_GRADES: Readonly<Record<GenreGradeId, GradeColour>> = {
   steel: { exposure: 1.12, contrast: 1.38, saturation: 0.5, lift: 0, crush: 0.06, shadow: NONE, highlight: NONE, mono: 0, toneShadow: [0.72, 0.92, 1.3], toneHighlight: [1.22, 1.04, 0.78], grain: 0.05, vignette: 0.5 },
@@ -73,6 +78,12 @@ export const GENRE_GRADES: Readonly<Record<GenreGradeId, GradeColour>> = {
     lens: { halation: 0.3, halationTint: [1, 0.7, 0.45], mist: 0.2, dust: 0.4, grainSize: 1.9 } },
   dusk: { exposure: 1.06, contrast: 0.86, saturation: 0.8, lift: 0.1, crush: 0, shadow: NONE, highlight: NONE, mono: 0.5, toneShadow: [0.92, 0.8, 1.32], toneHighlight: [1.25, 0.95, 1.08], grain: 0.08, vignette: 0.42,
     lens: { halation: 0.45, halationTint: [1, 0.66, 0.8], mist: 0.45, dust: 0.3, grainSize: 2 } },
+  retropink: { exposure: 1.38, contrast: 0.88, saturation: 1, lift: 0.16, crush: 0, shadow: NONE, highlight: NONE, mono: 0.8, toneShadow: [0.85, 0.4, 0.68], toneHighlight: [1.4, 0.88, 1.12], grain: 0.06, vignette: 0.32,
+    lens: { halation: 0.5, halationTint: [1, 0.55, 0.85], mist: 0.35, sparkle: 1, chroma: 1.6, tracking: 0.2, scan: 0.06, soften: 0.0015 }, osd: true },
+  retropurple: { exposure: 1.38, contrast: 0.88, saturation: 1, lift: 0.16, crush: 0, shadow: NONE, highlight: NONE, mono: 0.8, toneShadow: [0.6, 0.35, 1.0], toneHighlight: [1.18, 0.9, 1.42], grain: 0.06, vignette: 0.32,
+    lens: { halation: 0.5, halationTint: [0.8, 0.55, 1], mist: 0.35, sparkle: 1, chroma: 1.6, tracking: 0.2, scan: 0.06, soften: 0.0015 }, osd: true },
+  retroblue: { exposure: 1.38, contrast: 0.88, saturation: 1, lift: 0.16, crush: 0, shadow: NONE, highlight: NONE, mono: 0.8, toneShadow: [0.3, 0.5, 1.1], toneHighlight: [0.88, 1.08, 1.42], grain: 0.06, vignette: 0.32,
+    lens: { halation: 0.5, halationTint: [0.55, 0.8, 1], mist: 0.35, sparkle: 1, chroma: 1.6, tracking: 0.2, scan: 0.06, soften: 0.0015 }, osd: true },
 };
 
 /** What the brain knows of the song that its grade cares about. */
@@ -90,16 +101,17 @@ const NEON = /synth|vaporwave|retrowave|outrun|city pop|future funk|italo/i;
 const NEON_LOOK: readonly GenreGradeId[] = ['neon', 'outrun', 'vapor', 'cyber'];
 const NIGHT_DRIVE: readonly GenreGradeId[] = ['sodium', 'cinestill', 'mercury', 'drive'];
 const LO_FI: readonly GenreGradeId[] = ['peach', 'teal', 'portra', 'dusk'];
+const RETRO: readonly GenreGradeId[] = ['retropink', 'retropurple', 'retroblue'];
 
 function nightNeonGrades(wanted: GradeWanted): readonly GenreGradeId[] {
   const style = wanted.style ?? '';
   const where = `${wanted.subGenre ?? ''} ${wanted.genre}`;
   for (const said of [style, where]) {
-    if (NIGHT.test(said)) return NIGHT_DRIVE;
-    if (LOFI.test(said)) return LO_FI;
-    if (NEON.test(said) || /Electronic/i.test(said)) return NEON_LOOK;
+    if (NIGHT.test(said)) return [...NIGHT_DRIVE, ...RETRO];
+    if (LOFI.test(said)) return [...LO_FI, ...RETRO];
+    if (NEON.test(said) || /Electronic/i.test(said)) return [...NEON_LOOK, ...RETRO];
   }
-  return NIGHT_DRIVE;
+  return [...NIGHT_DRIVE, ...RETRO];
 }
 
 /** The grades a song of `board` may be dealt: from its style when that says which, else where it sits (Rock's General Rock is modern
@@ -134,6 +146,13 @@ export function withGenreGrade(look: PresetLook, grade: GenreGradeId | undefined
   }
   return graded;
 }
+
+/** The pixel filter's block sizes (pixels of the 1080), finest first. */
+export const PIXEL_SIZES = [10, 14, 20] as const;
+export type PixelSize = (typeof PIXEL_SIZES)[number];
+export const isPixelSize = (value: unknown): value is PixelSize => PIXEL_SIZES.includes(value as PixelSize);
+/** The boards whose graded cards also get the pixel filter, about one in `every` (Night Drive, Neon & Lo-Fi: the owner's of 5 Dec 2026). */
+export const BOARD_PIXEL: Readonly<Record<string, { every: number }>> = { 'night-neon': { every: 2 } };
 
 /** Whether the grade lays a tape's PLAY display over the picture. */
 export const gradeShowsPlay = (grade: GenreGradeId | undefined) => Boolean(grade && GENRE_GRADES[grade].osd);

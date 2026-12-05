@@ -75,6 +75,25 @@ test('a Night Drive, Neon & Lo-Fi shelf: reels of four to six, about one templat
   assert.ok(takes > 0 && takes < edits / 2, `${takes} one takes, ${edits} edits`);
 });
 
+test('about half the graded cards of Night Drive, Neon & Lo-Fi get the pixel filter, in its sizes; the retro washes turn up on every look', () => {
+  let graded = 0;
+  let pixelled = 0;
+  const retro = new Set();
+  for (let song = 0; song < 8; song++) {
+    for (const row of ['photography', 'grain', 'frame', 'fisheye', 'riso', 'triptych']) {
+      for (const slot of pack.recommendRow(row, profile(String(song).repeat(64)), 0, [], LIBRARY)) {
+        if (slot.pixel !== undefined) assert.ok(slot.genreGrade && [10, 14, 20].includes(slot.pixel), slot.reason);
+        if (!slot.genreGrade) continue;
+        graded += 1;
+        if (slot.pixel) pixelled += 1;
+        if (slot.genreGrade.startsWith('retro')) retro.add(slot.genreGrade);
+      }
+    }
+  }
+  assert.ok(pixelled > graded * 0.3 && pixelled < graded * 0.7, `${pixelled} of ${graded}`);
+  assert.deepEqual([...retro].sort(), ['retroblue', 'retropink', 'retropurple']);
+});
+
 test('every lo-fi but boom bap, melodic trap and synthwave go to Night Drive, Neon & Lo-Fi alone; trap, drill and boom bap stay on the street', () => {
   const song = (style, subGenre, genre = 'Hip-Hop & Rap') => ({ genre, subGenre: subGenre ?? '', ...(style ? { style } : {}) });
   const items = boards.BOARDS.flatMap(board => Array.from({ length: 8 }, (_, i) => ({ id: `${board.id}-${i}`, boards: [board.id] })));
@@ -126,6 +145,10 @@ const cases = [
   [card({ reel: [one], oneTake: true }), true],
   [card({ reel: [one], oneTake: true, genreGrade: 'peach' }), true],
   [card({ reel: [one, one], genreGrade: 'neon' }), true],
+  [card({ reel: [one, one], genreGrade: 'retropink', pixel: 14 }), true],
+  [card({ reel: [one, one], pixel: 14 }), false],
+  [card({ reel: [one, one], genreGrade: 'retroblue', pixel: 12 }), false],
+  [card({ reel: [one, one], genreGrade: 'retroblue', pixel: true }), false],
   [card({ reel: [one] }), false],
   [card({ reel: [one, one], oneTake: true }), false],
   [card({ reel: [{ kind: 'photo', url: R2 }], oneTake: true }), false],

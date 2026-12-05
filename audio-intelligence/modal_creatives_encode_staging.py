@@ -56,7 +56,7 @@ OPT_KEYS = {
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
     "motionShots", "reel", "reelPins", "reelOpener", "oneTake", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
-    "treatment", "treatmentVariant", "preset", "presetTake", "technique", "genreGrade", "clock",
+    "treatment", "treatmentVariant", "preset", "presetTake", "technique", "genreGrade", "pixel", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
 # A Director's reel: two to twelve library pictures (one clip alone for one take) or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
@@ -100,8 +100,9 @@ PRESETS = {
 }
 # Camera techniques over an edit preset (creative/src/camera-techniques.ts; a test keeps these in step).
 TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake", "glow", "film", "tape", "trails", "glitch"}
-# The colours an edit preset may be graded in (creative/src/genre-grades.ts; a test keeps these in step).
-GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid", "neon", "outrun", "vapor", "cyber", "sodium", "cinestill", "mercury", "drive", "peach", "teal", "portra", "dusk"}
+# The colours an edit preset may be graded in, and the pixel filter's block sizes (creative/src/genre-grades.ts; a test keeps these in step).
+PIXEL_SIZES = {10, 14, 20}
+GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid", "neon", "outrun", "vapor", "cyber", "sodium", "cinestill", "mercury", "drive", "peach", "teal", "portra", "dusk", "retropink", "retropurple", "retroblue"}
 RISO_INK_SETS = {"pink-blue", "orange-teal", "violet-coral", "red-green"}
 # Pulse's colour sets (creative/src/pack-pulise.ts).
 PULISE_SETS = {"red", "green"}
@@ -378,6 +379,9 @@ def parse_meta(raw: str) -> dict:
     # A genre grade colours an edit preset's picture: never over a live look, Riso or a Wild Card, which bring their own colour or none.
     if "genreGrade" in opts and (opts["genreGrade"] not in GENRE_GRADES or "preset" not in opts or "look" in opts or opts["style"] == "riso" or "plainLook" in opts):
         raise ValueError("genreGrade")
+    # The pixel filter goes over a graded picture only, in one of its block sizes.
+    if "pixel" in opts and ("genreGrade" not in opts or isinstance(opts["pixel"], bool) or opts["pixel"] not in PIXEL_SIZES):
+        raise ValueError("pixel")
     # A Wild Card: an edit preset's cuts and camera with none of its colour.
     if "plainLook" in opts and (opts["plainLook"] is not True or "preset" not in opts):
         raise ValueError("plainLook")

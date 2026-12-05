@@ -132,7 +132,7 @@ function packOpts(
     ...(slot.treatment ? { treatment: slot.treatment, treatmentVariant: slot.treatmentVariant } : {}),
     // Screenshot's phone shows the time on this device when the card is drawn or downloaded.
     ...(slot.treatment === 'screenshot' ? { clock: clockNow() } : {}),
-    ...(slot.preset && !('effectId' in drawn) && !('plateId' in drawn) ? { preset: slot.preset, presetTake: slot.presetTake, ...(slot.technique ? { technique: slot.technique } : {}), ...(slot.genreGrade ? { genreGrade: slot.genreGrade } : {}) } : {}),
+    ...(slot.preset && !('effectId' in drawn) && !('plateId' in drawn) ? { preset: slot.preset, presetTake: slot.presetTake, ...(slot.technique ? { technique: slot.technique } : {}), ...(slot.genreGrade ? { genreGrade: slot.genreGrade, ...(slot.pixel ? { pixel: slot.pixel } : {}) } : {}) } : {}),
     ...(slot.cutSeed != null ? { cutSeed: slot.cutSeed } : {}),
     ...(slot.grade ? { grade: slot.grade } : {}),
     cues: lyrics ? composition.cues : [],
@@ -396,7 +396,7 @@ export function CreativesPackStudio({
   const cueKey = JSON.stringify(composition.cues);
   // What every card depends on besides its own row: the song and its words.
   const songKey = `${profile.clip.sourceSha256}|${cueKey}|${music?.beatsMs.join(',') ?? ''}`;
-  const cardKey = (slot: CreativesPackSlot) => `${songKey}|${lyricsOn()}|${pictureIds}|${slot.id}:${slot.grade ? Object.values(slot.grade).join(',') : ''}:${slot.technique?.id ?? ''}:${slot.genreGrade ?? ''}`;
+  const cardKey = (slot: CreativesPackSlot) => `${songKey}|${lyricsOn()}|${pictureIds}|${slot.id}:${slot.grade ? Object.values(slot.grade).join(',') : ''}:${slot.technique?.id ?? ''}:${slot.genreGrade ?? ''}:${slot.pixel ?? ''}`;
   const cardKeys = cards.map(card => cardKey(card.slot)).join('\n');
   // The library pictures on the cards in view, so the next creatives start with ones this person has not seen.
   const shownIds = pack.flatMap(slot => slot.reelIds ?? (slot.libraryId ? [slot.libraryId] : [])).filter(id => library?.some(item => item.id === id)).join(',');

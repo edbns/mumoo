@@ -41,9 +41,10 @@ test('a rock, metal or punk song gets the grades of its style, then of where it 
 
 test('a Night Drive, Neon & Lo-Fi song gets neon, the night drive or lo-fi from its style, then from where it sits', () => {
   const night = (style, subGenre, genre = 'Electronic') => grades.gradesFor('night-neon', { genre, subGenre, style });
-  const NEON = ['neon', 'outrun', 'vapor', 'cyber'];
-  const DRIVE = ['sodium', 'cinestill', 'mercury', 'drive'];
-  const LOFI = ['peach', 'teal', 'portra', 'dusk'];
+  const RETRO = ['retropink', 'retropurple', 'retroblue'];
+  const NEON = ['neon', 'outrun', 'vapor', 'cyber', ...RETRO];
+  const DRIVE = ['sodium', 'cinestill', 'mercury', 'drive', ...RETRO];
+  const LOFI = ['peach', 'teal', 'portra', 'dusk', ...RETRO];
   assert.deepEqual(night('synthwave'), NEON);
   assert.deepEqual(night('vaporwave'), NEON);
   assert.deepEqual(night('retrowave'), NEON);
@@ -84,7 +85,11 @@ test('Night Drive, Neon & Lo-Fi\'s grades look like their references', () => {
   assert.ok(G.mercury.saturation < 0.8 && G.mercury.toneHighlight[1] > G.mercury.toneHighlight[0], 'mercury vapour is cold, green and drained');
   assert.ok(G.outrun.toneHighlight[0] > G.outrun.toneHighlight[2] * 2 && G.outrun.toneShadow[2] > G.outrun.toneShadow[1] * 3, 'outrun: violet night, sunset light');
   assert.ok(G.vapor.contrast < 1 && G.vapor.lens.mist >= 0.4, 'vaporwave is hazy and soft');
-  const looks = ['neon', 'outrun', 'vapor', 'cyber', 'sodium', 'cinestill', 'mercury', 'drive', 'peach', 'teal', 'portra', 'dusk'].map(id => JSON.stringify([G[id].toneShadow, G[id].toneHighlight]));
+  for (const id of ['retropink', 'retropurple', 'retroblue']) {
+    assert.ok(G[id].mono >= 0.75 && G[id].lens.sparkle > 0 && G[id].lens.mist > 0 && G[id].osd, `${id}: one colour over the whole picture, glowing, with glitter, off a tape`);
+  }
+  assert.ok(G.retropink.toneHighlight[0] > G.retropink.toneHighlight[1] && G.retropurple.toneHighlight[2] > G.retropurple.toneHighlight[0] && G.retroblue.toneShadow[2] > 3 * G.retroblue.toneShadow[0], 'pink, purple and blue');
+  const looks = ['neon', 'outrun', 'vapor', 'cyber', 'sodium', 'cinestill', 'mercury', 'drive', 'peach', 'teal', 'portra', 'dusk', 'retropink', 'retropurple', 'retroblue'].map(id => JSON.stringify([G[id].toneShadow, G[id].toneHighlight]));
   assert.equal(new Set(looks).size, looks.length, 'no two looks share their colour');
   for (const id of ['outrun', 'cyber', 'sodium', 'mercury', 'drive', 'teal', 'dusk']) assert.ok(G[id].mono >= 0.4, `${id} drains the clip's own colour, so its own shows whatever was filmed`);
   assert.equal(grades.gradeShowsPlay('peach'), true);
@@ -167,6 +172,8 @@ test('the worker\'s GENRE_GRADES stay in step with genre-grades.ts', () => {
   const block = readFileSync(worker, 'utf8').match(/GENRE_GRADES = \{([^}]*)\}/);
   assert.ok(block, 'GENRE_GRADES missing from the worker');
   assert.deepEqual(block[1].match(/"[a-z]+"/g).map(word => word.slice(1, -1)).sort(), [...grades.GENRE_GRADE_IDS].sort());
+  const sizes = readFileSync(worker, 'utf8').match(/PIXEL_SIZES = \{([^}]*)\}/);
+  assert.deepEqual(sizes[1].split(',').map(Number), [...grades.PIXEL_SIZES], 'the worker takes the pixel filter\'s sizes');
 });
 
 const PROGRAM = `

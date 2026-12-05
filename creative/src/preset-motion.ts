@@ -49,6 +49,10 @@ export type PresetLook = {
   warble?: number;
   /** The light leak's colour (warm orange when absent). */
   leakTint?: readonly [number, number, number];
+  /** Glitter: four-point sparkles twinkling on the brightest points, each a moment long. */
+  sparkle?: number;
+  /** A pixel filter: the picture in square blocks this many pixels wide (of the 1080), on a faint grid, in fewer colours. */
+  pixel?: number;
 };
 
 /** The camera and the moment's effects. Shift is in shares of the frame, rotation in radians, blur in shares of the frame. */

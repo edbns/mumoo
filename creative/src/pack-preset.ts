@@ -82,6 +82,8 @@ uniform float uFlR;
 uniform float uFlG;
 uniform float uFlB;
 uniform float uTrails;
+uniform float uSparkle;
+uniform float uPixel;
 uniform float uGlitch;
 uniform float uGlitchK;
 uniform float uGlitchAt;
@@ -128,8 +130,20 @@ vec2 camera(vec2 n) {
   return p / vec2(1.0, uAspect) + 0.5 - vec2(uShiftX, uShiftY);
 }
 
+/** A sparkle's light at d (shares of the width) from its middle, r long: a cross of thin rays, short diagonals and a bright core. */
+float twinkle(vec2 d, float r) {
+  vec2 a = abs(d);
+  float axes = max(0.0, 1.0 - a.x / r) * exp(-a.y * 650.0) + max(0.0, 1.0 - a.y / r) * exp(-a.x * 650.0);
+  vec2 q = vec2(a.x + a.y, abs(a.x - a.y)) * 0.7071;
+  float diagonal = max(0.0, 1.0 - q.x / (r * 0.4)) * exp(-q.y * 800.0);
+  return axes + diagonal * 0.6 + exp(-length(d) * 180.0) * 1.5;
+}
+
 void main(void) {
   vec2 n = vTextureCoord / frameMax();
+  vec2 grid = vec2(1080.0, 1920.0) / max(uPixel, 1.0);
+  vec2 block = n;
+  if (uPixel > 0.0) n = (floor(n * grid) + 0.5) / grid;
   float frame = floor(uTime * 30.0);
   // Tape: a band rolls down the picture, and a heavy hit tears another; both drag the lines sideways.
   float band = (1.0 - smoothstep(0.0, 0.035, abs(n.y - fract(uTime * 0.09 + uSeed * 0.37)))) * uTracking;
@@ -261,6 +275,37 @@ void main(void) {
     }
     flare += star * uStar * 1.2;
   }
+  if (uSparkle > 0.0) {
+    // Glitter: in each cell of a loose grid the brightest of four points of the picture is tried for a sparkle now and then; on a bright
+    // one it twinkles, swelling and fading in under a second, in its own time, so a few are always coming and going. Its rays reach into
+    // the cells beside it.
+    float size = 0.05;
+    vec2 at = block * vec2(1.0, uAspect) / size;
+    vec2 home = floor(at);
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 cell = home + vec2(float(x), float(y));
+        float life = 0.55 + 0.6 * hash(cell * 1.31 + uSeed);
+        float t = uTime / life + hash(cell * 0.73 + uSeed * 7.0);
+        float turn = floor(t);
+        if (hash(cell + turn * 3.17) > 0.8) continue;
+        vec2 point = cell;
+        float bright = -1.0;
+        for (int k = 0; k < 4; k++) {
+          vec2 cand = cell + vec2(hash(cell * 1.7 + turn + float(k) * 5.3), hash(cell * 2.3 + turn * 1.9 + float(k) * 3.1));
+          float l = dot(pick(camera(cand * size / vec2(1.0, uAspect))), vec3(0.299, 0.587, 0.114));
+          if (l > bright) {
+            bright = l;
+            point = cand;
+          }
+        }
+        float on = smoothstep(0.5, 0.8, bright) * sin(fract(t) * 3.14159);
+        if (on <= 0.0) continue;
+        vec2 d = (at - point) * size;
+        flare += vec3(1.0, 0.94, 0.98) * twinkle(d, (0.018 + 0.027 * hash(cell * 4.1 + turn)) * on) * on * uSparkle;
+      }
+    }
+  }
   float heat = 0.0;
   if (uTrails > 0.0) {
     // Light trails: the brightest parts dragged out both ways, each row its own length, jumping twelve times a second.
@@ -344,8 +389,14 @@ void main(void) {
     vec3 burn = vec3(uLkR, uLkG, uLkB) * uLeak * (exp(-dot(q, q) * 7.0) * 0.95 + 0.22 * (1.0 - n.x));
     c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(burn, 0.0, 1.0));
   }
+  if (uPixel > 0.0) {
+    // The pixel filter's fewer colours, and the faint dark grid between its blocks.
+    c = floor(clamp(c, 0.0, 1.0) * 12.0 + 0.5) / 12.0;
+    vec2 f = fract(block * grid);
+    c *= 1.0 - 0.16 * step(1.0 - 1.4 / uPixel, max(f.x, f.y));
+  }
   if (uGrain > 0.0) {
-    float g = hash(floor(gl_FragCoord.xy / uScale / uGrainSize) + frame * vec2(17.0, 31.0)) - 0.5;
+    float g = hash((uPixel > 0.0 ? floor(block * grid) : floor(gl_FragCoord.xy / uScale / uGrainSize)) + frame * vec2(17.0, 31.0)) - 0.5;
     float mid = 1.0 - abs(dot(c, vec3(0.299, 0.587, 0.114)) - 0.5) * 1.2;
     c += g * uGrain * (0.6 + 0.6 * mid);
   }
@@ -390,7 +441,7 @@ const NAMES = [
   'uHalation', 'uHaR', 'uHaG', 'uHaB', 'uGrain', 'uGrainSize', 'uChroma', 'uTracking', 'uScan', 'uSoften', 'uSharpen',
   'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
   'uTrails', 'uGlitch', 'uGlitchK', 'uGlitchAt', 'uGlitchTick', 'uGlitchDense',
-  'uStreak', 'uStar', 'uMist', 'uDust', 'uWarble', 'uLkR', 'uLkG', 'uLkB',
+  'uStreak', 'uStar', 'uMist', 'uDust', 'uWarble', 'uLkR', 'uLkG', 'uLkB', 'uSparkle', 'uPixel',
 ] as const;
 
 /** The REC display's face: a pixel face of the catalogue, loaded with the card's own (pack-renderer.ts). */
@@ -466,6 +517,7 @@ export function createPresetPass(resolution = 1): PresetPass {
         uGlitchTick: frame.glitchTick, uGlitchDense: frame.glitchDense,
         uStreak: look.streak ?? 0, uStar: look.star ?? 0, uMist: look.mist ?? 0, uDust: look.dust ?? 0, uWarble: look.warble ?? 0,
         uLkR: (look.leakTint ?? LEAK)[0], uLkG: (look.leakTint ?? LEAK)[1], uLkB: (look.leakTint ?? LEAK)[2],
+        uSparkle: look.sparkle ?? 0, uPixel: look.pixel ?? 0,
       });
       sprite.texture = picture;
       sprite.width = target.width;
