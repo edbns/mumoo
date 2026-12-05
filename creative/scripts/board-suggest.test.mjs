@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BOARDS } from '../netlify/lib/boards.mjs';
-import { ALSO, SUGGEST, alsoFits, learnedShares, suggestBoards } from '../netlify/lib/board-suggest.mjs';
+import { ALSO, NEAREST, SUGGEST, alsoFits, learnedShares, neighbours, suggestBoards } from '../netlify/lib/board-suggest.mjs';
 import { described } from '../netlify/lib/library.mjs';
 
 /** A unit-length likeness pointing mostly along `axis` (with a little of `lean`), in 8 numbers. */
@@ -72,6 +72,31 @@ test('a filed item also fits the boards SigLIP sees and its look-alikes hold, be
   };
   assert.deepEqual(alsoFits(item, answered), ['live-raw', 'street-concrete'], 'not Night Drive (no look-alike on it), Pop & Studio (turned down) or Sunset & Coast (barely seen)');
   assert.deepEqual(alsoFits(item, []), []);
+});
+
+test('each item\'s nearest are worked out once, the same as comparing it with every other, and a new item joins its look-alikes\' lists', () => {
+  const random = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const next = random(7);
+  const unit = () => { const vector = Array.from({ length: 8 }, () => next() - 0.5); const length = Math.hypot(...vector); return vector.map(value => value / length); };
+  const items = Array.from({ length: NEAREST + 30 }, (_, at) => ({ id: `n${String(at).padStart(3, '0')}`, embedding: unit() }));
+  const dot = (a, b) => a.reduce((sum, value, at) => sum + value * b[at], 0);
+  const brute = (item, all) => all.filter(other => other.id !== item.id).sort((a, b) => dot(item.embedding, b.embedding) - dot(item.embedding, a.embedding)).slice(0, NEAREST).map(other => other.id);
+  const near = neighbours(items);
+  for (const item of items) assert.deepEqual(near.get(item.id), brute(item, items), item.id);
+  const twin = { id: 'twin', embedding: items[3].embedding.map((value, at) => value + (at === 0 ? 0.001 : 0)) };
+  const grown = neighbours([...items, twin]);
+  assert.equal(grown.get(items[3].id)[0], 'twin');
+  assert.deepEqual(grown.get('twin'), brute(twin, [...items, twin]));
+  assert.ok(!neighbours(items.slice(1)).get(items[3].id).includes(items[0].id), 'a removed item leaves the lists');
+});
+
+test('a board the admin keeps putting look-alikes on is offered even when SigLIP does not see its description', () => {
+  const item = { id: 's', embedding: like(5), boards: ['night-neon'], board_odds: { 'night-neon': 0.8 } };
+  const sad = filedOn(['night-neon', 'sad-melancholy'], 5, 4, 300).map(other => ({ ...other, notBoards: [] }));
+  assert.deepEqual(alsoFits(item, sad), ['sad-melancholy'], 'Sad, from the admin\'s filing alone');
+  const few = [...sad.slice(0, 1), ...filedOn(['night-neon'], 5, 4, 400).map(other => ({ ...other, notBoards: [] }))];
+  assert.ok(learnedShares(item.embedding, few)['sad-melancholy'] < ALSO.learned);
+  assert.deepEqual(alsoFits(item, few), [], 'one look-alike of five on Sad is not enough on its own');
 });
 
 test('turning a board down for an item stops it being offered for close look-alikes, not for different ones', () => {

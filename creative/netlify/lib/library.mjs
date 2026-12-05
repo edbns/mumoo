@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { db } from './person.mjs';
 import { askPrepare, startPrepare } from './prepare.mjs';
 import { APART_BOARDS, BOARDS } from './boards.mjs';
-import { alsoFits, suggestBoards } from './board-suggest.mjs';
+import { alsoFits, neighbours, suggestBoards } from './board-suggest.mjs';
 import { ANGLES, SUBJECTS } from './subjects.mjs';
 import { jpegColours } from './colours.mjs';
 import { deleteObject, getObject, objectSize, signedDownload, signedUpload } from './storage.mjs';
@@ -359,9 +359,13 @@ export async function listLibrary() {
   const answered = rows.filter(row => row.embedding && (row.boards?.length || row.not_boards?.length)).map(row => ({ id: row.id, embedding: row.embedding, boards: row.boards ?? [], notBoards: row.not_boards ?? [] }));
   const from = hintsFrom(rows);
   if (hinted.from !== from) {
+    const near = neighbours(rows);
+    const filedById = new Map(filed.map(item => [item.id, item]));
+    const answeredById = new Map(answered.map(item => [item.id, item]));
+    const nearOf = (row, byId) => (near.get(row.id) ?? []).map(id => byId.get(id)).filter(Boolean);
     hinted = { from, hints: new Map(rows.map(row => [row.id, {
-      suggestion: row.boards?.length || row.status === 'hidden' ? null : suggestBoards(row, filed),
-      also: row.boards?.length && row.status !== 'hidden' ? alsoFits(row, answered) : [],
+      suggestion: row.boards?.length || row.status === 'hidden' ? null : suggestBoards(row, nearOf(row, filedById), filed.length),
+      also: row.boards?.length && row.status !== 'hidden' ? alsoFits(row, nearOf(row, answeredById)) : [],
     }])) };
   }
   const hint = (row) => hinted.hints.get(row.id);
