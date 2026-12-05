@@ -34,7 +34,7 @@ test('a song gets the templates of its sound\'s board, and never the ones it lea
   assert.equal(pack.shelfBoard(song('Pop', 'General Pop', 'K-pop')), 'pop-studio');
   assert.ok(!ids(pack.rowsFor(false, null, 'pop-studio')).includes('stutter'));
   // A song no board fits, and a board with no list, keep every template.
-  assert.deepEqual(ids(pack.rowsFor(false, null, null)), ids(pack.SHELF_ROWS));
+  assert.deepEqual(ids(pack.rowsFor(false, null, null)), ids(pack.SHELF_ROWS.filter(def => !def.boards)), 'but one board\'s own');
 });
 
 test('every board keeps at least a full page of templates, with or without words and with a picture of their own', () => {

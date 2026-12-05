@@ -36,7 +36,7 @@ export type Reel = Motion & {
    * Edits the reel to this music (once per music, seed and preset). Call before `seek`; the milliseconds of `seek` are then those of the song.
    * An edit preset (`edit-presets.ts`) cuts to its own rhythm, and a preset that dissolves draws the two pictures over each other for `dissolveMs`.
    */
-  direct(music: ImpactMusic | null, seed: number, durationMs: number, preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }, pins?: readonly ReelPin[], opener?: number, oneTake?: boolean): void;
+  direct(music: ImpactMusic | null, seed: number, durationMs: number, preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }, pins?: readonly ReelPin[], opener?: number, oneTake?: boolean, noLoop?: boolean): void;
   /** When each cut of the edit falls, in ms of the song (the first piece's start, 0, is not a cut). */
   cutsMs(): number[];
 };
@@ -318,7 +318,7 @@ export async function preloadReel(sources: readonly ReelSource[]): Promise<void>
 }
 
 /** How a card's reel is edited, as `Reel.direct` is given it. */
-export type ReelPlan = { music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }; pins?: readonly ReelPin[]; opener?: number; oneTake?: boolean };
+export type ReelPlan = { music: ImpactMusic | null; seed: number; durationMs: number; preset?: { rhythm: PresetRhythm; dissolveMs: number; stepMs?: number }; pins?: readonly ReelPin[]; opener?: number; oneTake?: boolean; noLoop?: boolean };
 
 /**
  * The pictures a card opens on (those of its first `OPENING_MS`, `HEAD_START_MOST` at most), read before it plays: then it starts on
@@ -330,7 +330,7 @@ const HEAD_START_MOST_MS = 6000;
 
 /** The reel's pictures in the order its edit first shows them (any it never shows last), and how many of them it opens on. */
 function playOrder(sources: readonly ReelSource[], plan: ReelPlan): { sources: ReelSource[]; opening: number } {
-  const segments = planReel(assetsOf(sources), plan.music, plan.seed, plan.durationMs, plan.preset?.rhythm, plan.pins, plan.opener, plan.oneTake);
+  const segments = planReel(assetsOf(sources), plan.music, plan.seed, plan.durationMs, plan.preset?.rhythm, plan.pins, plan.opener, plan.oneTake, plan.noLoop);
   const order: number[] = [];
   let opening = 1;
   for (const segment of segments) {
@@ -375,7 +375,7 @@ const assetsOf = (sources: readonly ReelSource[]): ReelAsset[] =>
 export async function warmStills(cards: readonly ({ sources: readonly ReelSource[]; ms: number } & ReelPlan)[]): Promise<void> {
   await Promise.all(cards.flatMap((card) => {
     noteLinks(card.sources);
-    const segments = planReel(assetsOf(card.sources), card.music, card.seed, card.durationMs, card.preset?.rhythm, card.pins, card.opener, card.oneTake);
+    const segments = planReel(assetsOf(card.sources), card.music, card.seed, card.durationMs, card.preset?.rhythm, card.pins, card.opener, card.oneTake, card.noLoop);
     const segment = segmentAt(segments, card.ms);
     if (!segment) return [];
     const at = segments.indexOf(segment);
@@ -478,10 +478,10 @@ export async function loadReel(sources: readonly ReelSource[], split?: { lane: n
   return {
     texture,
     durationMs: 15_000,
-    direct(music, seed, durationMs, preset, pins, opener, oneTake) {
-      const key = `${seed}|${durationMs}|${music?.beatsMs.length ?? 0}|${music?.energy.length ?? 0}|${music?.accentsMs?.join(',') ?? ''}|${music?.pace ?? ''}|${assets.length}|${preset ? JSON.stringify(preset) : ''}|${music?.snaresMs?.length ?? 0}|${music?.hatsMs?.length ?? 0}|${music?.dropsMs?.join(',') ?? ''}|${music?.drive ?? ''}|${pins?.map(pin => `${pin.atMs}-${pin.endMs}-${pin.asset}`).join(',') ?? ''}|${opener ?? ''}|${oneTake ? 'one' : ''}`;
+    direct(music, seed, durationMs, preset, pins, opener, oneTake, noLoop) {
+      const key = `${seed}|${durationMs}|${music?.beatsMs.length ?? 0}|${music?.energy.length ?? 0}|${music?.accentsMs?.join(',') ?? ''}|${music?.pace ?? ''}|${assets.length}|${preset ? JSON.stringify(preset) : ''}|${music?.snaresMs?.length ?? 0}|${music?.hatsMs?.length ?? 0}|${music?.dropsMs?.join(',') ?? ''}|${music?.drive ?? ''}|${pins?.map(pin => `${pin.atMs}-${pin.endMs}-${pin.asset}`).join(',') ?? ''}|${opener ?? ''}|${oneTake ? 'one' : ''}|${noLoop ? 'once' : ''}`;
       if (key === plannedFor) return;
-      segments = planReel(assets, music, seed, durationMs, preset?.rhythm, pins, opener, oneTake);
+      segments = planReel(assets, music, seed, durationMs, preset?.rhythm, pins, opener, oneTake, noLoop);
       if (split?.lane) segments = splitReel(segments, split.of)[split.lane];
       dissolveMs = preset?.dissolveMs ?? 0;
       stepMs = preset?.stepMs ?? 0;

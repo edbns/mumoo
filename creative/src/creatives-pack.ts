@@ -50,7 +50,7 @@ type PhotoEffect = { id: string; title: string; collection: string; mood: string
 const PHOTO_EFFECTS = effectsData as PhotoEffect[];
 
 /** Every row of the shelf. */
-export type ShelfRow = 'photography' | LookFamily | TreatmentId | 'riso' | 'window' | 'silhouette' | 'pulise' | 'dust' | 'wildcard';
+export type ShelfRow = 'photography' | 'plain' | LookFamily | TreatmentId | 'riso' | 'window' | 'silhouette' | 'pulise' | 'dust' | 'wildcard';
 
 /**
  * The shelf is rows of four. A row is a kind of creative, and it owns its controls so that changing one row
@@ -60,9 +60,12 @@ export type ShelfRow = 'photography' | LookFamily | TreatmentId | 'riso' | 'wind
  * The shelf shows one creative of each row the song's mood board takes (`BOARD_LEAVES_OUT`), eight rows at a time, most downloaded
  * lately first; each Refresh shows the next eight, each dealing a new creative.
  */
-export type ShelfRowDef = { id: ShelfRow; title: string; lyrics: 'switch' | 'always'; picture?: 'any' };
+/** `boards`: the only mood boards whose songs get the row. `everyPage`: on every page of the shelf, the rest turning round it. */
+export type ShelfRowDef = { id: ShelfRow; title: string; lyrics: 'switch' | 'always'; picture?: 'any'; boards?: readonly string[]; everyPage?: true };
 export const SHELF_ROWS: readonly ShelfRowDef[] = [
   { id: 'photography', title: 'Directed', lyrics: 'switch', picture: 'any' },
+  // The footage cut together in the genre grade's colour alone (the owner's call of 5 Dec 2026): one on every page of Night Drive, Neon & Lo-Fi.
+  { id: 'plain', title: 'Plain', lyrics: 'switch', picture: 'any', boards: ['night-neon'], everyPage: true },
   // Video treatments: each finishes the Directed reel with one creative pass (gaps, lens, collage, grain…).
   // Screenshot is the lyrics as a chat, so it has no switch: without words it is not on the shelf.
   ...TREATMENT_IDS.filter(id => id !== 'stutter').map(id => ({ id, title: treatmentTitle(id), lyrics: id === 'screenshot' ? 'always' as const : 'switch' as const, picture: 'any' as const })),
@@ -97,6 +100,9 @@ export const BOARD_LEAVES_OUT: Readonly<Record<string, readonly ShelfRow[]>> = {
   'sad-melancholy': ['broken', 'stutter', 'thermal', 'sideways', 'pulise', 'screenshot', 'fisheye', 'halftone', 'bento'],
 };
 
+/** The edit presets a board's songs are never cut in (the owner's list of 5 Dec 2026). */
+export const BOARD_LEAVES_OUT_PRESETS: Readonly<Record<string, readonly PresetId[]>> = { 'night-neon': ['strobe'] };
+
 /** Templates a board's songs of some styles also never get (the owner's list of 5 Dec 2026): synthwave takes no Riso. Matched on the style, else the sub-genre. */
 export const STYLE_LEAVES_OUT: readonly { board: string; songs: RegExp; rows: readonly ShelfRow[] }[] = [
   { board: 'night-neon', songs: /synth|vaporwave|retrowave|outrun/i, rows: ['riso'] },
@@ -111,7 +117,8 @@ export type OwnKind = 'photo' | 'motion';
  */
 export const rowsFor = (noLyrics: boolean, own: OwnKind | null = null, board: string | null = null, style = ''): readonly ShelfRowDef[] => {
   const styled = STYLE_LEAVES_OUT.filter(entry => entry.board === board && entry.songs.test(style)).flatMap(entry => entry.rows);
-  return SHELF_ROWS.filter(def => !(noLyrics && def.lyrics === 'always') && !(own && !def.picture) && !BOARD_LEAVES_OUT[board ?? '']?.includes(def.id) && !styled.includes(def.id));
+  return SHELF_ROWS.filter(def => !(noLyrics && def.lyrics === 'always') && !(own && !def.picture) && !BOARD_LEAVES_OUT[board ?? '']?.includes(def.id) && !styled.includes(def.id)
+    && (!def.boards || def.boards.includes(board ?? '')));
 };
 const ROW_SIZE = 4;
 
@@ -147,6 +154,10 @@ export type CreativesPackSlot = {
   reelPins?: LyricPin[];
   /** One take: `reelIds` is one clip, played through with no cut and looped when shorter than the card (`BOARD_REEL_SHAPE`). */
   oneTake?: true;
+  /** Each clip of the reel played once, its cut ending where its piece does (`BOARD_REEL_SHAPE`'s `noLoop`). */
+  noLoop?: true;
+  /** The Plain row: the footage in the genre grade's colour alone, cut in the preset's rhythm, with nothing else on it. */
+  colourOnly?: true;
   /** A Wild Card: the meme clip (first of `reelIds`) its edit opens on, and that its preset brings no colour (`plainLook`). */
   wild?: true;
   /** Our photography: the baked effect on our approved photo (`punch-plates/effects/{id}.jpg`), until the person uses their own picture. */
@@ -352,7 +363,7 @@ const withColours = (genre: string, subGenre: string) => {
 export type PlateRef = { id: string; cutout: boolean };
 
 /** Riso and Window are drawn in the inks and screen colours they were dealt: a mood grade over them would recolour the design. */
-const UNGRADED: readonly ShelfRow[] = ['riso', 'window', 'silhouette'];
+const UNGRADED: readonly ShelfRow[] = ['riso', 'window', 'silhouette', 'plain'];
 
 /** Riso: a cut-out photo (person print) or a video/GIF (whole-frame print). */
 const risoCapable = (item: LibraryPicture) => (item.kind === 'photo' ? Boolean(item.cutoutUrl) : Boolean(item.motionUrl));
@@ -545,9 +556,9 @@ export function reelPool(items: readonly LibraryPicture[], wanted: LibraryWanted
   return edited;
 }
 
-/** The templates the Director edits a reel for. Each takes its own place in a Refresh's hand, so no two show the same pictures. */
-const directedRows = (): readonly ShelfRow[] => SHELF_ROWS.map(def => def.id)
-  .filter(row => row === 'photography' || isTreatmentId(row) || isLookRow(row) || row === 'riso' || row === 'window' || row === 'silhouette');
+/** The templates the Director edits a reel for on the song's board. Each takes its own place in a Refresh's hand, so no two show the same pictures. */
+const directedRows = (board: string | null): readonly ShelfRow[] => SHELF_ROWS.filter(def => !def.boards || def.boards.includes(board ?? '')).map(def => def.id)
+  .filter(row => row === 'photography' || row === 'plain' || isTreatmentId(row) || isLookRow(row) || row === 'riso' || row === 'window' || row === 'silhouette');
 
 /**
  * Everything the Director may edit for this song in the order a deal walks it: the boards of the song's crate, interleaved one picture
@@ -683,10 +694,11 @@ export const sungLines = (cues: readonly LyricCue[]): LyricLine[] => phrasesFor(
 /**
  * How a board's Directed reels are made (the owner's of 5 Dec 2026), where it differs from the rest: each card edits `least` to `most`
  * pictures, and the templates whose place in the deal comes round every `oneTakeEvery` play one clip alone instead (`oneTake`), so a
- * page of eight shows one or two. Never a split screen, which needs pictures for its tiles.
+ * page of eight shows one or two. Never a split screen, which needs pictures for its tiles, nor Plain, which is an edit. `noLoop`: no clip
+ * plays round again to fill its cut (`planReel`).
  */
-export const BOARD_REEL_SHAPE: Readonly<Record<string, { least: number; most: number; oneTakeEvery: number }>> = {
-  'night-neon': { least: 4, most: 6, oneTakeEvery: 5 },
+export const BOARD_REEL_SHAPE: Readonly<Record<string, { least: number; most: number; oneTakeEvery: number; noLoop?: true }>> = {
+  'night-neon': { least: 4, most: 6, oneTakeEvery: 5, noLoop: true },
 };
 const SPLIT_ROWS: readonly ShelfRow[] = ['triptych', 'collage', 'bento', 'double'];
 
@@ -694,7 +706,7 @@ const SPLIT_ROWS: readonly ShelfRow[] = ['triptych', 'collage', 'bento', 'double
 export function reelShape(slot: CreativesPackSlot, board: string | null, oneTake: boolean, clipIds: ReadonlySet<string>, seed: string, index: number): CreativesPackSlot {
   const shape = board ? BOARD_REEL_SHAPE[board] : undefined;
   if (!shape || !slot.reelIds) return slot;
-  if (oneTake && !SPLIT_ROWS.includes(slot.row)) {
+  if (oneTake && !SPLIT_ROWS.includes(slot.row) && slot.row !== 'plain') {
     const clip = slot.reelIds.find(id => clipIds.has(id));
     if (clip) {
       const one: CreativesPackSlot = { ...slot, reelIds: [clip], oneTake: true, reason: `${slot.reason} · one take` };
@@ -703,7 +715,8 @@ export function reelShape(slot: CreativesPackSlot, board: string | null, oneTake
     }
   }
   const count = shape.least + hashPick(seed, `reel:${index}`, shape.most - shape.least + 1);
-  return slot.reelIds.length > count ? { ...slot, reelIds: slot.reelIds.slice(0, count) } : slot;
+  const cut = slot.reelIds.length > count ? { ...slot, reelIds: slot.reelIds.slice(0, count) } : slot;
+  return shape.noLoop && cut.reelIds!.length >= 2 ? { ...cut, noLoop: true } : cut;
 }
 
 /** The card's reel holding `pins`' clips: one missing from it takes the place of the last picture no pin holds (never the opening one). */
@@ -741,7 +754,7 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   // Riso draws library photos that have a cut-out, or library videos/GIFs; with none, our approved photos.
   const wanted = libraryWanted(profile, meaning, genre, intent);
   // Every template but Pulise and Dust is edited by the Director from the song's footage, each from pictures no other template shows.
-  const directed = directedRows();
+  const directed = directedRows(shelfBoard(profile));
   const place = directed.indexOf(row);
   const directedRow = place >= 0;
   const { board, crate, from, footage } = rowLibrary(directedRow ? 'photography' : row, profile, wanted, library);
@@ -750,16 +763,17 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   /** A row of one effect: library pictures that fit the song, or the person's own picture (lookSlots). */
   // Directed and its treatments are cut and finished in a preset the song's genre calls for: each template takes the next that fits, so a
   // shelf shows them all, and each Refresh moves every template on to another.
-  const preset = presetAt({ genre, subGenre: profile.creator.subGenre?.value, style: profile.creator.style?.name }, generation + Math.max(0, place), intent?.drive);
   const techniqueBoard = shelfBoard(profile);
+  const preset = presetAt({ genre, subGenre: profile.creator.subGenre?.value, style: profile.creator.style?.name }, generation + Math.max(0, place), intent?.drive,
+    BOARD_LEAVES_OUT_PRESETS[techniqueBoard ?? '']);
   const grades = gradesFor(techniqueBoard, { genre, subGenre: profile.creator.subGenre?.value, style: profile.creator.style?.name });
-  const withPreset = (slots: CreativesPackSlot[], cutOnly = false) => slots.map((slot, index) => {
+  const withPreset = (slots: CreativesPackSlot[], cutOnly = false, colourOnly = false) => slots.map((slot, index) => {
     const presetTake = takeAt(preset, generation, index);
-    const technique = techniqueFor(techniqueBoard, preset, presetTake, n => hashPick(seed, `technique:${index}`, n), cutOnly || Boolean(slot.look));
+    const technique = colourOnly ? undefined : techniqueFor(techniqueBoard, preset, presetTake, n => hashPick(seed, `technique:${index}`, n), cutOnly || Boolean(slot.look));
     // Over a live look or Riso only the preset's cut is used: they colour the picture themselves.
     const genreGrade = grades.length && !cutOnly && !slot.look ? grades[hashPick(seed, `grade:${index}`, grades.length)] : undefined;
     const pixelEvery = techniqueBoard ? BOARD_PIXEL[techniqueBoard]?.every : undefined;
-    const pixel = genreGrade && pixelEvery && hashPick(seed, `pixel:${index}`, pixelEvery) === 0 ? PIXEL_SIZES[hashPick(seed, `pixel-size:${index}`, PIXEL_SIZES.length)] : undefined;
+    const pixel = genreGrade && pixelEvery && !colourOnly && hashPick(seed, `pixel:${index}`, pixelEvery) === 0 ? PIXEL_SIZES[hashPick(seed, `pixel-size:${index}`, PIXEL_SIZES.length)] : undefined;
     return {
       ...slot,
       label: [presetTitle(preset), slot.label].join(' · '),
@@ -769,6 +783,7 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
       ...(technique ? { technique } : {}),
       ...(genreGrade ? { genreGrade } : {}),
       ...(pixel ? { pixel } : {}),
+      ...(colourOnly && genreGrade ? { colourOnly: true as const } : {}),
     };
   });
   // Screenshot is a phone screen of the lyrics: no preset's cut or film look shows on it.
@@ -789,6 +804,8 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
       // A baked effect is already a finished look: only cards of our library's pictures are cut in the preset.
       return cards.some(card => card.effectId) ? cards : withPreset(cards);
     },
+    plain: () => (!grades.length ? [] : withPreset(photographySlots(lane, intent, seed, turn, [], pickLibrary(from(), wanted, song, generation, ROW_SIZE))
+      .map(slot => ({ ...slot, row: 'plain' as const, id: slot.id.replace('ad-photography', 'ad-plain'), label: 'Plain' })), false, true)),
     triptych: () => treatmentRow('triptych'),
     fisheye: () => treatmentRow('fisheye'),
     collage: () => treatmentRow('collage'),

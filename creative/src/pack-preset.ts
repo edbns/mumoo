@@ -288,7 +288,7 @@ void main(void) {
         float life = 0.55 + 0.6 * hash(cell * 1.31 + uSeed);
         float t = uTime / life + hash(cell * 0.73 + uSeed * 7.0);
         float turn = floor(t);
-        if (hash(cell + turn * 3.17) > 0.8) continue;
+        if (hash(cell + turn * 3.17) > 0.88) continue;
         vec2 point = cell;
         float bright = -1.0;
         for (int k = 0; k < 4; k++) {

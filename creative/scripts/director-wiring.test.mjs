@@ -86,7 +86,7 @@ test('a reel is never made of stills alone when the library has a clip', () => {
 test('a reel is clips with four stills at most, and with footage enough no template shares a picture and each Refresh brings new ones', () => {
   const big = [...Array.from({ length: 200 }, (_, i) => photo(1000 + i)), ...Array.from({ length: 320 }, (_, i) => clip(2000 + i))];
   const clips = new Set(big.filter(item => item.kind !== 'photo').map(item => item.id));
-  const shelf = pack.SHELF_ROWS.map(def => def.id).filter(row => !['pulise', 'dust'].includes(row));
+  const shelf = pack.SHELF_ROWS.filter(def => !def.boards).map(def => def.id).filter(row => !['pulise', 'dust'].includes(row));
   let before = new Set();
   for (const generation of [0, 1]) {
     const leads = shelf.map(row => pack.recommendRow(row, profile(), generation, [], big, false)[0]);

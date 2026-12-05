@@ -235,7 +235,7 @@ test('a reel is edited from its row\'s board only, the card names it, and with n
 test('the song\'s footage is its board alone, however often it is refreshed: dealt evenly round the templates, a new order each Refresh', async () => {
   const { server, pack } = await load();
   try {
-    const shelf = pack.SHELF_ROWS.map(def => def.id).filter(row => !['pulise', 'dust'].includes(row));
+    const shelf = pack.SHELF_ROWS.filter(def => !def.boards).map(def => def.id).filter(row => !['pulise', 'dust'].includes(row));
     // A board of 97, as Block Party is, beside a bigger board that also fits the song.
     const items = [...filed('b', 'block-party', 97), ...filed('m', 'rave-warehouse', 300)];
     const refresh = (generation, pool = items) => shelf.map(row => pack.recommendRow(row, profile(), generation, [], pool)[0].reelIds ?? []);
@@ -388,7 +388,7 @@ test('a board with few photos among many clips never puts the same photos on eve
   try {
     const photos = [...filed('f', 'block-party', 17, { kind: 'photo', motionUrl: undefined, subject: 'people_fashion' }), ...filed('v', 'block-party', 2, { kind: 'photo', motionUrl: undefined, subject: 'vehicles' })];
     const library = [...photos, ...filed('c', 'block-party', 300, { subject: 'crowd_party' })];
-    const shelf = pack.SHELF_ROWS.map(def => def.id).filter(row => !['pulise', 'dust'].includes(row));
+    const shelf = pack.SHELF_ROWS.filter(def => !def.boards).map(def => def.id).filter(row => !['pulise', 'dust'].includes(row));
     const reels = shelf.map(row => pack.recommendRow(row, profile(), 0, [], library, false, {}, { seed: 's' })[0]?.reelIds ?? []).filter(reel => reel.length);
     const uses = new Map();
     for (const id of reels.flat()) if (/^[fv]/.test(id)) uses.set(id, (uses.get(id) ?? 0) + 1);

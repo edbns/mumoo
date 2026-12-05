@@ -14,6 +14,9 @@ const server = await createServer({ server: { middlewareMode: true, hmr: false }
 const director = await server.ssrLoadModule('/src/pack-director.ts');
 const pack = await server.ssrLoadModule('/src/creatives-pack.ts');
 const boards = await server.ssrLoadModule('/src/boards.ts');
+const presets = await server.ssrLoadModule('/src/edit-presets.ts');
+const grades = await server.ssrLoadModule('/src/genre-grades.ts');
+const techniques = await server.ssrLoadModule('/src/camera-techniques.ts');
 await server.close();
 
 test('one take: the first clip plays the whole card with no cut, from its first shot, and loops when shorter', () => {
@@ -115,6 +118,51 @@ test('every lo-fi but boom bap, melodic trap and synthwave go to Night Drive, Ne
   }
 });
 
+test('without looping: a clip shorter than its cut ends it, and the next clip takes over; every moment of the card is still played', () => {
+  const assets = [{ kind: 'clip', shots: [[0, 600]] }, { kind: 'clip', shots: [[0, 900], [900, 4000]] }, { kind: 'clip', shots: [[0, 700]] }];
+  const rhythm = { on: 'beats', every: 4, minMs: 2000, maxMs: 3000 };
+  const music = { beatsMs: Array.from({ length: 30 }, (_, i) => i * 500), energy: [] };
+  const looped = director.planReel(assets, music, 3, 12000, rhythm);
+  assert.ok(looped.some(segment => segment.pieceEndMs > segment.startMs && segment.endMs - segment.atMs > segment.pieceEndMs - segment.fromMs), 'the old edit loops a short piece');
+  const once = director.planReel(assets, music, 3, 12000, rhythm, [], undefined, false, true);
+  for (const segment of once) {
+    if (segment.pieceEndMs > segment.startMs) assert.ok(segment.endMs - segment.atMs <= segment.pieceEndMs - segment.fromMs + 1, JSON.stringify(segment));
+  }
+  assert.equal(once[0].atMs, 0);
+  assert.equal(once.at(-1).endMs, 12000);
+  once.slice(1).forEach((segment, index) => assert.equal(segment.atMs, once[index].endMs, 'no gap and no overlap'));
+  once.slice(1).forEach((segment, index) => { if (segment.atMs !== looped.find(cut => cut.atMs === segment.atMs)?.atMs) assert.notEqual(segment.asset, once[index].asset, 'a new cut is a new clip'); });
+});
+
+test('Night Drive, Neon & Lo-Fi: eight templates for synthwave with Plain on every page, never Club Pulse, Film or a light leak; fewer loops', () => {
+  const ids = (board, style) => pack.rowsFor(false, null, board, style).map(def => def.id);
+  assert.equal(ids('night-neon', 'synthwave').length, 8, ids('night-neon', 'synthwave').join(','));
+  assert.ok(ids('night-neon', 'lofi hip-hop').length >= 8);
+  assert.ok(ids('night-neon', 'synthwave').includes('plain'));
+  assert.ok(pack.SHELF_ROWS.find(def => def.id === 'plain').everyPage);
+  for (const board of [null, ...boards.BOARD_IDS.filter(id => id !== 'night-neon')]) assert.ok(!ids(board, '').includes('plain'), `${board}: Plain is Night Drive's`);
+  const plain = pack.recommendRow('plain', profile('a'.repeat(64)), 0, [], LIBRARY);
+  assert.ok(plain.length > 0);
+  for (const slot of plain) {
+    assert.equal(slot.row, 'plain');
+    assert.ok(slot.colourOnly && slot.genreGrade && slot.preset, slot.reason);
+    assert.equal(slot.technique, undefined);
+    assert.equal(slot.pixel, undefined);
+    assert.equal(slot.grade, undefined, 'no mood grade over it either');
+    assert.equal(slot.oneTake, undefined);
+    assert.ok(slot.reelIds.length >= 4 && slot.noLoop, 'an edit, each clip played once');
+  }
+  const song = { genre: 'Hip-Hop & Rap', subGenre: 'Trap', style: 'melodic trap' };
+  assert.ok(presets.presetsFor(song, 0.9).includes('strobe'), 'Club Pulse would fit it');
+  for (let generation = 0; generation < 8; generation++) assert.notEqual(presets.presetAt(song, generation, 0.9, pack.BOARD_LEAVES_OUT_PRESETS['night-neon']), 'strobe');
+  assert.ok(!techniques.BOARD_TECHNIQUES['night-neon'].techniques.includes('film'), 'no Film and its sweeping leak');
+  for (const id of ['neon', 'sodium', 'peach', 'retropink']) assert.equal(grades.gradeLeaks(id), false, id);
+  assert.equal(grades.gradeLeaks('steel'), true, 'other boards keep their leaks');
+  const look = grades.gradeColourOnly('retropink');
+  assert.ok(!look.sparkle && !look.mist && !look.grain && !look.halation && !look.chroma && !look.vignette, 'the colour alone');
+  assert.equal(look.toneHighlight, grades.GENRE_GRADES.retropink.toneHighlight);
+});
+
 test('a one-take card is sent with its one clip; any other reel still needs two', () => {
   const reel = [{ id: uuid(1), kind: 'clip' }];
   assert.deepEqual(reelIds({ style: 'treatment', reel, oneTake: true }), { ids: [uuid(1)] });
@@ -149,6 +197,12 @@ const cases = [
   [card({ reel: [one, one], pixel: 14 }), false],
   [card({ reel: [one, one], genreGrade: 'retroblue', pixel: 12 }), false],
   [card({ reel: [one, one], genreGrade: 'retroblue', pixel: true }), false],
+  [card({ reel: [one, one], genreGrade: 'neon', noLoop: true }), true],
+  [card({ reel: [one], oneTake: true, noLoop: true }), false],
+  [card({ reel: [one, one], noLoop: false }), false],
+  [card({ reel: [one, one], genreGrade: 'neon', colourOnly: true }), true],
+  [card({ reel: [one, one], colourOnly: true }), false],
+  [card({ reel: [one, one], genreGrade: 'neon', colourOnly: true, pixel: 14 }), false],
   [card({ reel: [one] }), false],
   [card({ reel: [one, one], oneTake: true }), false],
   [card({ reel: [{ kind: 'photo', url: R2 }], oneTake: true }), false],

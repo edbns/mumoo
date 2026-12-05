@@ -120,6 +120,8 @@ const look = (overrides: Partial<PresetLook>): PresetLook => ({
   grain: 0, grainSize: 1.5, chroma: 0, tracking: 0, scan: 0, soften: 0, sharpen: 0, barrel: 0, vignette: 0.2, gate: 0, edgeBlur: 0,
   ...overrides,
 });
+/** The picture as filmed: no colour, light or texture of any preset. */
+export const CLEAN_LOOK: PresetLook = look({ vignette: 0 });
 
 /** Each preset's colour and texture, by take. */
 export const LOOKS: Record<PresetId, Record<string, PresetLook>> = {

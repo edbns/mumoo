@@ -55,7 +55,7 @@ OPT_KEYS = {
     "durationMs",
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
-    "motionShots", "reel", "reelPins", "reelOpener", "oneTake", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
+    "motionShots", "reel", "reelPins", "reelOpener", "oneTake", "noLoop", "colourOnly", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
     "treatment", "treatmentVariant", "preset", "presetTake", "technique", "genreGrade", "pixel", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
@@ -379,6 +379,12 @@ def parse_meta(raw: str) -> dict:
     # A genre grade colours an edit preset's picture: never over a live look, Riso or a Wild Card, which bring their own colour or none.
     if "genreGrade" in opts and (opts["genreGrade"] not in GENRE_GRADES or "preset" not in opts or "look" in opts or opts["style"] == "riso" or "plainLook" in opts):
         raise ValueError("genreGrade")
+    # Each clip played once, its cut ending where its piece does: an edit of two or more pictures, never one take.
+    if "noLoop" in opts and (opts["noLoop"] is not True or not isinstance(opts.get("reel"), list) or len(opts["reel"]) < 2 or "oneTake" in opts):
+        raise ValueError("noLoop")
+    # The Plain row: a genre grade's colour alone, with no technique or pixel filter over it.
+    if "colourOnly" in opts and (opts["colourOnly"] is not True or "genreGrade" not in opts or {"technique", "pixel"} & set(opts)):
+        raise ValueError("colourOnly")
     # The pixel filter goes over a graded picture only, in one of its block sizes.
     if "pixel" in opts and ("genreGrade" not in opts or isinstance(opts["pixel"], bool) or opts["pixel"] not in PIXEL_SIZES):
         raise ValueError("pixel")

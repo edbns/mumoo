@@ -32,7 +32,7 @@
  *     retropurple  violet
  *     retroblue    icy blue
  */
-import type { PresetLook } from './preset-motion';
+import { CLEAN_LOOK, type PresetLook } from './preset-motion';
 
 export const GENRE_GRADE_IDS = ['steel', 'blood', 'silver', 'film', 'xerox', 'acid', 'neon', 'outrun', 'vapor', 'cyber', 'sodium', 'cinestill', 'mercury', 'drive',
   'peach', 'teal', 'portra', 'dusk', 'retropink', 'retropurple', 'retroblue'] as const;
@@ -102,6 +102,7 @@ const NEON_LOOK: readonly GenreGradeId[] = ['neon', 'outrun', 'vapor', 'cyber'];
 const NIGHT_DRIVE: readonly GenreGradeId[] = ['sodium', 'cinestill', 'mercury', 'drive'];
 const LO_FI: readonly GenreGradeId[] = ['peach', 'teal', 'portra', 'dusk'];
 const RETRO: readonly GenreGradeId[] = ['retropink', 'retropurple', 'retroblue'];
+const NIGHT_NEON_GRADES: ReadonlySet<GenreGradeId> = new Set([...NEON_LOOK, ...NIGHT_DRIVE, ...LO_FI, ...RETRO]);
 
 function nightNeonGrades(wanted: GradeWanted): readonly GenreGradeId[] {
   const style = wanted.style ?? '';
@@ -153,6 +154,19 @@ export type PixelSize = (typeof PIXEL_SIZES)[number];
 export const isPixelSize = (value: unknown): value is PixelSize => PIXEL_SIZES.includes(value as PixelSize);
 /** The boards whose graded cards also get the pixel filter, about one in `every` (Night Drive, Neon & Lo-Fi: the owner's of 5 Dec 2026). */
 export const BOARD_PIXEL: Readonly<Record<string, { every: number }>> = { 'night-neon': { every: 2 } };
+
+/** The picture as filmed in the grade's colour alone: none of its lens light, texture or tape, and none of the preset's. */
+export function gradeColourOnly(grade: GenreGradeId): PresetLook {
+  const colour: Partial<GradeColour> = { ...GENRE_GRADES[grade] };
+  delete colour.grain;
+  delete colour.vignette;
+  delete colour.lens;
+  delete colour.osd;
+  return { ...CLEAN_LOOK, ...colour };
+}
+
+/** Whether a grade's cards may burn a light leak across the picture: never Night Drive, Neon & Lo-Fi's (the owner's call of 5 Dec 2026). */
+export const gradeLeaks = (grade: GenreGradeId | undefined) => !grade || !NIGHT_NEON_GRADES.has(grade);
 
 /** Whether the grade lays a tape's PLAY display over the picture. */
 export const gradeShowsPlay = (grade: GenreGradeId | undefined) => Boolean(grade && GENRE_GRADES[grade].osd);

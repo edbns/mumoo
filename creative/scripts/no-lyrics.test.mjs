@@ -12,7 +12,7 @@ test('a song with no words shows only the rows that work without them', () => {
   const treatments = ['triptych', 'fisheye', 'collage', 'frame', 'bento', 'grain', 'double', 'sideways', 'typewriter', 'broken'];
   assert.deepEqual(pack.rowsFor(true).map(row => row.id), ['photography', ...treatments, 'thermal', 'halftone', 'stutter', 'ascii', 'riso', 'silhouette']);
   assert.ok(pack.rowsFor(true).every(row => row.lyrics === 'switch'), 'none of them is made of the lyrics');
-  assert.deepEqual(pack.rowsFor(false).map(row => row.id), pack.SHELF_ROWS.map(row => row.id), 'with words, every row');
+  assert.deepEqual(pack.rowsFor(false).map(row => row.id), pack.SHELF_ROWS.filter(row => !row.boards).map(row => row.id), 'with words, every row but one board\'s own');
   assert.ok(pack.rowsFor(true).length < pack.rowsFor(false).length);
   // Any picture of their own, photo or video, leaves out the template that draws none (Pulise).
   for (const kind of ['photo', 'motion']) assert.deepEqual(pack.rowsFor(false).map(row => row.id).filter(id => !pack.rowsFor(false, kind).some(row => row.id === id)), ['pulise'], kind);

@@ -40,9 +40,9 @@ import { DRAWN_SCREENS, SILHOUETTE_IDS, SILHOUETTE_SCREENS, isDrawnFigure, silho
 import { isTreatmentId, isTreatmentVariant, type TreatmentId } from './treatment-deal';
 import { bentoTiles } from './pack-treatment';
 import { DISSOLVE_MS, TRANSITION, isPresetId, isPresetTake, presetRhythm, type PresetId } from './edit-presets';
-import { fitTreatment, playDisplay, presetFrame, presetStepMs } from './preset-motion';
+import { fitTreatment, playDisplay, presetFrame, presetStepMs, type PresetFrame } from './preset-motion';
 import { isCardTechnique, withTechnique, type CardTechnique } from './camera-techniques';
-import { gradeShowsPlay, isGenreGradeId, isPixelSize, withGenreGrade, type GenreGradeId, type PixelSize } from './genre-grades';
+import { gradeColourOnly, gradeLeaks, gradeShowsPlay, isGenreGradeId, isPixelSize, withGenreGrade, type GenreGradeId, type PixelSize } from './genre-grades';
 import { PICTURE_BODY_MS, bodyWithin, fetchFresh } from './fetch-fresh';
 import { REC_FONT, createPresetPass, type PresetPass } from './pack-preset';
 import type { TypeEmphasis, TypeFinish } from './type-finish';
@@ -88,6 +88,10 @@ export type PackRendererOpts = {
   reelOpener?: number;
   /** One take: `reel` is one clip, played through with no cut, looped when shorter than the card (`planReel`). */
   oneTake?: boolean;
+  /** Each clip's piece played once: its cut ends where the piece does, and the next clip takes over (`planReel`). */
+  noLoop?: boolean;
+  /** The picture as filmed in the genre grade's colour alone, cut in the preset's rhythm: no camera, technique, lens, texture or tape. */
+  colourOnly?: boolean;
   /** A Wild Card: the edit preset's cuts alone (`cutOnly`), as if the footage were only cut together: no camera, technique, colour or texture. */
   plainLook?: boolean;
   cutSeed?: number;
@@ -359,6 +363,8 @@ export async function createPackRenderer(
         if (current.reelOpener !== undefined && !(Number.isInteger(current.reelOpener) && current.reel?.[current.reelOpener]?.kind === 'clip')) throw new Error('A Wild Card opens on one clip of its reel.');
         if (current.plainLook && !preset) throw new Error('A plain look goes over an edit preset.');
         if (current.oneTake && !(current.reel?.length === 1 && current.reel[0].kind === 'clip' && !current.reelPins?.length && current.reelOpener === undefined)) throw new Error('One take plays one clip, alone.');
+        if (current.noLoop && !(current.noLoop === true && (current.reel?.length ?? 0) >= 2 && !current.oneTake)) throw new Error('Playing each clip once needs a reel of two or more.');
+        if (current.colourOnly && !(current.colourOnly === true && current.genreGrade && !current.technique && current.pixel === undefined)) throw new Error('A colour-only card is a genre grade alone.');
         if (current.pixel !== undefined && !(current.genreGrade && isPixelSize(current.pixel))) throw new Error('The pixel filter goes over a graded picture.');
         if (current.genreGrade && (!preset || !isGenreGradeId(current.genreGrade) || cutOnly(current))) throw new Error('A genre grade colours an edit preset’s picture.');
         const presetLook = cutOnly(current) ? null : preset;
@@ -410,7 +416,7 @@ export async function createPackRenderer(
         if (motion) {
           if (reel) {
             // The Director's edit of several pictures, to this music; `seek` takes the moment of the song.
-            reel.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut, current.reelPins, current.reelOpener, current.oneTake);
+            reel.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut, current.reelPins, current.reelOpener, current.oneTake, current.noLoop);
             await motion.seek(seekMs);
             const count = style === 'treatment' && current.treatment === 'bento' ? bentoTiles(current.treatmentVariant) : 0;
             const key = count > 1 ? `${motionUrlLoaded}|${count}` : '';
@@ -420,7 +426,7 @@ export async function createPackRenderer(
               tilesKey = key;
             }
             await Promise.all(tileReels.map((tile) => {
-              tile.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut, current.reelPins, current.reelOpener, current.oneTake);
+              tile.direct(current.music, current.cutSeed ?? 0, durationOf(current), presetCut, current.reelPins, current.reelOpener, current.oneTake, current.noLoop);
               return tile.seek(seekMs);
             }));
           } else if (current.look) {
@@ -481,8 +487,10 @@ export async function createPackRenderer(
           const seed = current.cutSeed ?? 0;
           const at = { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed };
           const framed = presetFrame(presetLook, presetTake, at);
-          const graded = { ...framed, look: { ...withGenreGrade(framed.look, current.genreGrade), ...(current.pixel ? { pixel: current.pixel } : {}) }, ...(!framed.rec && gradeShowsPlay(current.genreGrade) ? { rec: playDisplay(ms, seed) } : {}) };
-          const moment = withTechnique(graded, current.technique, at);
+          const graded = current.colourOnly && current.genreGrade ? colourOnlyFrame(framed, current.genreGrade)
+            : { ...framed, look: { ...withGenreGrade(framed.look, current.genreGrade), ...(current.pixel ? { pixel: current.pixel } : {}) }, ...(!framed.rec && gradeShowsPlay(current.genreGrade) ? { rec: playDisplay(ms, seed) } : {}) };
+          const techniqued = withTechnique(graded, current.technique, at);
+          const moment = gradeLeaks(current.genreGrade) ? techniqued : { ...techniqued, leak: 0 };
           const fitted = style === 'treatment' ? fitTreatment(moment, current.treatment) : moment;
           picture = presetPass.draw(picture, fitted, ms, seed, app.renderer);
           // The camcorder's REC display is on the first tile only.
@@ -569,6 +577,12 @@ async function sharedRenderer(opts: PackRendererOpts): Promise<PackRenderer> {
 
 /** A live look or Riso colours the picture itself: a preset over it brings only its cut. */
 /** A live look, Riso and a Wild Card take only a preset's cuts: no camera, flashes, technique or colour of its own. */
+/** A colour-only card's moment: the grade's colour on the picture as filmed, with none of the preset's camera, flashes or texture. */
+function colourOnlyFrame(frame: PresetFrame, grade: GenreGradeId): PresetFrame {
+  return { ...frame, look: gradeColourOnly(grade), zoom: 1, shiftX: 0, shiftY: 0, rotate: 0, whipBlur: 0, zoomBlur: 0, flash: 0, leak: 0, tear: 0, pulse: 0, trails: 0,
+    glitch: 0, glitchK: 0, glitchDense: 0, rec: null };
+}
+
 const cutOnly = (opts: PackRendererOpts) => Boolean(opts.look) || opts.style === 'riso' || Boolean(opts.plainLook);
 
 /** How a card's edit preset cuts the reel: its rhythm, and how long its dissolves take. */
@@ -587,13 +601,13 @@ function presetCutOf(opts: PackRendererOpts) {
 /** Before a shelf of still cards is drawn, each at its `frame`: the pictures they show are fetched side by side (see `warmStills`). */
 export async function warmPackStills(cards: readonly { opts: PackRendererOpts; frame: number }[]): Promise<void> {
   await warmStills(cards.flatMap(({ opts, frame }) => (opts.reel?.length
-    ? [{ sources: opts.reel, ms: packReaction(opts.music, frame).ms, music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts), pins: opts.reelPins, opener: opts.reelOpener, oneTake: opts.oneTake }]
+    ? [{ sources: opts.reel, ms: packReaction(opts.music, frame).ms, music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts), pins: opts.reelPins, opener: opts.reelOpener, oneTake: opts.oneTake, noLoop: opts.noLoop }]
     : [])));
 }
 
 /** Before a card plays: the pictures its edit opens on are read first (see `readyToPlay`). */
 export function readyPackToPlay(opts: PackRendererOpts, stillWanted: () => boolean): Promise<void> {
-  return readyToPlay(opts.reel ?? [], { music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts), pins: opts.reelPins, opener: opts.reelOpener, oneTake: opts.oneTake }, stillWanted);
+  return readyToPlay(opts.reel ?? [], { music: opts.music, seed: opts.cutSeed ?? 0, durationMs: durationOf(opts), preset: presetCutOf(opts), pins: opts.reelPins, opener: opts.reelOpener, oneTake: opts.oneTake, noLoop: opts.noLoop }, stillWanted);
 }
 
 export function destroySharedPackRenderer() {

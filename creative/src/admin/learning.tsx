@@ -25,6 +25,7 @@ const FEW = 20;
 /** The shelf's templates by name, in the shelf's own order (`SHELF_ROWS`). */
 export const TEMPLATE_TITLES: Record<string, string> = {
   photography: 'Directed',
+  plain: 'Plain',
   ...Object.fromEntries(TREATMENT_IDS.filter(id => id !== 'stutter').map(id => [id, treatmentTitle(id)])),
   thermal: 'Thermal', halftone: 'Halftone', stutter: treatmentTitle('stutter'), ascii: 'ASCII', riso: 'Riso', window: 'Window', silhouette: 'Silhouette', pulise: 'Pulse',
 };

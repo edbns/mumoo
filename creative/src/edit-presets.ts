@@ -263,9 +263,11 @@ const funkLike = (song: SongGenre): SongGenre => {
 /** Below this drive (tempo and how busy the drums are, 0..1) a song is slow: see `presetsFor` and the Director's cutting. */
 export const SLOW_DRIVE = 0.4;
 
-/** The preset of a row at its `generation`: the first that fits best, and each Refresh the next of them. */
-export const presetAt = (song: SongGenre, generation: number, drive?: number | null): PresetId => {
-  const fitting = presetsFor(song, drive);
+/** The preset of a row at its `generation`: the first that fits best, and each Refresh the next of them; never one of `leaveOut` (its board's). */
+export const presetAt = (song: SongGenre, generation: number, drive?: number | null, leaveOut: readonly PresetId[] = []): PresetId => {
+  const all = presetsFor(song, drive);
+  const kept = all.filter(id => !leaveOut.includes(id));
+  const fitting = kept.length ? kept : ['kodak' as const];
   return fitting[Math.abs(generation) % fitting.length];
 };
 

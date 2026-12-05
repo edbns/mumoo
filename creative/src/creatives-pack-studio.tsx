@@ -132,12 +132,13 @@ function packOpts(
     ...(slot.treatment ? { treatment: slot.treatment, treatmentVariant: slot.treatmentVariant } : {}),
     // Screenshot's phone shows the time on this device when the card is drawn or downloaded.
     ...(slot.treatment === 'screenshot' ? { clock: clockNow() } : {}),
-    ...(slot.preset && !('effectId' in drawn) && !('plateId' in drawn) ? { preset: slot.preset, presetTake: slot.presetTake, ...(slot.technique ? { technique: slot.technique } : {}), ...(slot.genreGrade ? { genreGrade: slot.genreGrade, ...(slot.pixel ? { pixel: slot.pixel } : {}) } : {}) } : {}),
+    ...(slot.preset && !('effectId' in drawn) && !('plateId' in drawn) ? { preset: slot.preset, presetTake: slot.presetTake, ...(slot.technique ? { technique: slot.technique } : {}), ...(slot.genreGrade ? { genreGrade: slot.genreGrade, ...(slot.pixel ? { pixel: slot.pixel } : {}), ...(slot.colourOnly ? { colourOnly: true } : {}) } : {}) } : {}),
     ...(slot.cutSeed != null ? { cutSeed: slot.cutSeed } : {}),
     ...(slot.grade ? { grade: slot.grade } : {}),
     cues: lyrics ? composition.cues : [],
     ...(reelPins.length ? { reelPins } : {}),
     ...(slot.oneTake && 'reel' in drawn && drawn.reel?.length === 1 ? { oneTake: true } : {}),
+    ...(slot.noLoop && 'reel' in drawn && (drawn.reel?.length ?? 0) >= 2 ? { noLoop: true } : {}),
     // A Wild Card opens on its meme only while the meme is still there to open on.
     ...(slot.wild && slot.preset && 'reel' in drawn && drawn.reel?.[0]?.id === slot.reelIds?.[0] ? { reelOpener: 0, plainLook: true } : {}),
     music,
@@ -282,13 +283,16 @@ export function CreativesPackStudio({
    */
   const shelf = useMemo(() => shelfOrder(rowsFor(noLyrics, ownKind, shelfBoard(profile), profile.creator.style?.name || profile.creator.subGenre?.value || ''), learning, profile), [noLyrics, ownKind, learning, profile]);
   /**
-   * The templates on the page now: the next `SHELF_PAGE` of the shelf's order at each Refresh, round again after its last. Switching the
-   * lyrics off swaps each one made of them, in its place, for the next of the shelf that is not: the rest stay where they are, and the
-   * page stays full.
+   * The templates on the page now: the next of the shelf's order at each Refresh, round again after its last, with those on every page
+   * (`everyPage`) second, after the page's lead. Switching the lyrics off swaps each one made of them, in its place, for the next of the shelf that is not: the
+   * rest stay where they are, and the page stays full.
    */
   const onPage = useMemo(() => {
-    const run = shelf.length <= SHELF_PAGE ? shelf
-      : Array.from({ length: SHELF_PAGE }, (_, index) => shelf[(page * SHELF_PAGE + index) % shelf.length]);
+    const pinned = shelf.filter(def => def.everyPage);
+    const turning = shelf.filter(def => !def.everyPage);
+    const room = SHELF_PAGE - pinned.length;
+    const turned = turning.length <= room ? turning : Array.from({ length: room }, (_, index) => turning[(page * room + index) % turning.length]);
+    const run = [...turned.slice(0, 1), ...pinned, ...turned.slice(1)];
     if (!textless) return run;
     const fits = (def: (typeof shelf)[number]) => def.lyrics !== 'always';
     const spare = Array.from({ length: shelf.length }, (_, index) => shelf[(page * SHELF_PAGE + SHELF_PAGE + index) % shelf.length])

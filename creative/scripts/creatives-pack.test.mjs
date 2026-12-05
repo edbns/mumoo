@@ -34,7 +34,7 @@ const LOOK_ROWS = new Set(['thermal', 'halftone', 'dither', 'ascii', 'triptych',
 const recommend = (pack, row, person, generation = 0, plates = PLATES) => pack.recommendRow(row, person, generation, plates, LOOK_ROWS.has(row) ? LIBRARY : []);
 
 /** Every row of the shelf, in order. */
-const shelf = (pack, person, generation = 0, plates = PLATES) => pack.SHELF_ROWS.flatMap(row => recommend(pack, row.id, person, generation, plates));
+const shelf = (pack, person, generation = 0, plates = PLATES) => pack.SHELF_ROWS.filter(row => !row.boards).flatMap(row => recommend(pack, row.id, person, generation, plates));
 
 async function load() {
   const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
@@ -54,7 +54,7 @@ test('the shelf is twelve rows of four, in order, each card distinct', async () 
       const treatments = ['triptych', 'fisheye', 'collage', 'frame', 'bento', 'grain', 'double', 'sideways', 'typewriter', 'broken', 'screenshot'];
       assert.equal(slots.length, 44 + 24 + thermal + ascii + silhouette, genre);
       assert.deepEqual([...new Set(slots.map(slot => slot.row))], ['photography', ...treatments, ...(thermal ? ['thermal'] : []), 'halftone', 'stutter', ...(ascii ? ['ascii'] : []), 'riso', 'window', ...(silhouette ? ['silhouette'] : []), 'pulise'], 'rows come in order');
-      assert.deepEqual(pack.SHELF_ROWS.map(row => row.title), ['Directed', 'Triptych', 'Fisheye', 'Collage', 'Colored Frame', 'Bento Grid', 'Film Grain', 'Double Exposure', 'Sideways', 'Typewriter', 'Broken Screen', 'Screenshot', 'Thermal', 'Halftone', 'Stutter', 'ASCII', 'Riso', 'Window', 'Silhouette', 'Pulse']);
+      assert.deepEqual(pack.SHELF_ROWS.map(row => row.title), ['Directed', 'Plain', 'Triptych', 'Fisheye', 'Collage', 'Colored Frame', 'Bento Grid', 'Film Grain', 'Double Exposure', 'Sideways', 'Typewriter', 'Broken Screen', 'Screenshot', 'Thermal', 'Halftone', 'Stutter', 'ASCII', 'Riso', 'Window', 'Silhouette', 'Pulse']);
       for (const row of ['photography', ...treatments, 'halftone', 'stutter', 'riso', 'window', 'pulise']) assert.equal(slots.filter(slot => slot.row === row).length, 4, `${genre} ${row}`);
       assert.equal(slots.filter(slot => slot.row === 'thermal').length, thermal, `${genre} thermal`);
       assert.equal(slots.filter(slot => slot.row === 'ascii').length, ascii, `${genre} ascii`);
@@ -322,7 +322,7 @@ test('every row is recommended on its own, so refreshing one never changes anoth
   try {
     const person = profile('Pop');
     const ids = (row, generation) => recommend(pack, row, person, generation).map(slot => slot.id).join();
-    for (const row of pack.SHELF_ROWS.map(def => def.id)) {
+    for (const row of pack.SHELF_ROWS.filter(def => !def.boards).map(def => def.id)) {
       assert.equal(recommend(pack, row, person, 0).length, 4, `${row} has four cards`);
       assert.equal(ids(row, 0), ids(row, 0), `${row} is repeatable`);
       assert.notEqual(ids(row, 0), ids(row, 1), `${row} changes when refreshed`);

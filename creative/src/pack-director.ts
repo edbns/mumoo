@@ -340,9 +340,16 @@ const OPENER_TO_MS = 2600;
  * what they show (`pinnedCuts`); each plays only there, and the rest of the reel turns without them. `opener`: a clip that opens the
  * reel on its last moments (`withOpener`) and is never shown again in it; the edit goes on from the cut after it, with no loop back.
  * `oneTake`: the reel's first clip plays the whole card through, with no cut, from its first shot to its last and round again.
+ * `noLoop`: a clip's piece never plays round again; its cut ends where the piece does and the next clip takes over (`endsWithPieces`).
  */
 export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm?: PresetRhythm, pins: readonly ReelPin[] = [],
-  opener?: number, oneTake = false): Segment[] {
+  opener?: number, oneTake = false, noLoop = false): Segment[] {
+  const planned = planCuts(assets, music, seed, durationMs, rhythm, pins, opener, oneTake);
+  return noLoop && !oneTake ? endsWithPieces(planned, assets, seed) : planned;
+}
+
+function planCuts(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm: PresetRhythm | undefined, pins: readonly ReelPin[],
+  opener: number | undefined, oneTake: boolean): Segment[] {
   const take = oneTake ? assets.findIndex(asset => asset.kind === 'clip' && asset.shots.length > 0) : -1;
   if (take >= 0) {
     const { shots } = assets[take] as Extract<ReelAsset, { kind: 'clip' }>;
@@ -359,6 +366,39 @@ export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | nu
   const segments = cutReel(assets, music, seed, durationMs, rhythm, pins);
   loopBack(segments);
   return segments;
+}
+
+/**
+ * The cuts with every clip's piece played once: a cut whose piece ends before it does ends there, and the rest of its time goes to the
+ * next clip in turn (another than the one before, while the reel has two), on its shortest piece that fills it, else its longest.
+ */
+function endsWithPieces(planned: readonly Segment[], assets: readonly ReelAsset[], seed: number): Segment[] {
+  const clips = assets.flatMap((asset, index) => (asset.kind === 'clip' && pieces(asset.shots).length ? [index] : []));
+  let turn = Math.floor(random(seed + 7)() * Math.max(1, clips.length));
+  const out: Segment[] = [];
+  for (const segment of planned) {
+    let now = segment;
+    for (;;) {
+      const left = now.pieceEndMs - now.fromMs;
+      const length = now.endMs - now.atMs;
+      const played = now.ramp ? rampedMs(length, length) : length;
+      if (now.pieceEndMs <= now.startMs || left <= 0 || played <= left + 1) {
+        out.push(now);
+        break;
+      }
+      const cut = now.atMs + left;
+      out.push({ ...now, endMs: cut, ramp: false });
+      const others = clips.filter(index => index !== now.asset);
+      const from = others.length ? others : clips;
+      const asset = from[turn % from.length];
+      turn += 1;
+      const rest = segment.endMs - cut;
+      const all = pieces((assets[asset] as Extract<ReelAsset, { kind: 'clip' }>).shots).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+      const [startMs, pieceEndMs] = [...all].reverse().find(piece => piece[1] - piece[0] >= rest) ?? all[0];
+      now = { atMs: cut, endMs: segment.endMs, asset, startMs, pieceEndMs, fromMs: startMs, zoom: [1, 1] };
+    }
+  }
+  return out;
 }
 
 /** The edit's cuts with `asset` playing the last moments of its clip from the start up to the cut nearest `OPENER_MS` (or the whole clip, when shorter); what played before that cut goes. */
