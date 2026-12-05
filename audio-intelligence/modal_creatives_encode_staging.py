@@ -55,11 +55,11 @@ OPT_KEYS = {
     "durationMs",
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
-    "motionShots", "reel", "reelPins", "reelOpener", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
+    "motionShots", "reel", "reelPins", "reelOpener", "oneTake", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
     "treatment", "treatmentVariant", "preset", "presetTake", "technique", "genreGrade", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
-# A Director's reel: two to twelve library pictures or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
+# A Director's reel: two to twelve library pictures (one clip alone for one take) or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
 REEL_MAX = 12
 REEL_PINS_MAX = 6
 REEL_WORD = re.compile(r"^[a-z][a-z_-]{0,23}$")
@@ -101,7 +101,7 @@ PRESETS = {
 # Camera techniques over an edit preset (creative/src/camera-techniques.ts; a test keeps these in step).
 TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake", "glow", "film", "tape", "trails", "glitch"}
 # The colours an edit preset may be graded in (creative/src/genre-grades.ts; a test keeps these in step).
-GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid"}
+GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid", "neon", "sodium", "peach", "teal"}
 RISO_INK_SETS = {"pink-blue", "orange-teal", "violet-coral", "red-green"}
 # Pulse's colour sets (creative/src/pack-pulise.ts).
 PULISE_SETS = {"red", "green"}
@@ -402,7 +402,7 @@ def parse_meta(raw: str) -> dict:
         # Our photography (with a live look), treatments, Riso and Window draw a reel, alone: it is the card's only picture.
         if opts["style"] not in ("filter", "riso", "treatment", "window") or any(key in opts for key in ("plateId", "effectId")):
             raise ValueError("reel")
-        if not isinstance(reel, list) or not 2 <= len(reel) <= REEL_MAX:
+        if not isinstance(reel, list) or not (1 if opts.get("oneTake") is True else 2) <= len(reel) <= REEL_MAX:
             raise ValueError("reel")
         for entry in reel:
             if not isinstance(entry, dict) or not {"kind", "url"} <= set(entry) <= {"kind", "url", "shots", "subject", "angle"} or entry["kind"] not in ("photo", "clip"):
@@ -437,6 +437,11 @@ def parse_meta(raw: str) -> dict:
         reel = opts.get("reel")
         if type(opener) is not int or not isinstance(reel, list) or not 0 <= opener < len(reel) or reel[opener].get("kind") != "clip":
             raise ValueError("reelOpener")
+    if "oneTake" in opts:
+        # One take: one clip of the library played through with no cut, never held under a line or opening a Wild Card.
+        reel = opts.get("reel")
+        if opts["oneTake"] is not True or not isinstance(reel, list) or len(reel) != 1 or reel[0].get("kind") != "clip" or {"reelPins", "reelOpener"} & set(opts):
+            raise ValueError("oneTake")
     if "typeStyle" in opts and opts["typeStyle"] not in TYPE_STYLES:
         raise ValueError("typeStyle")
     if "typeFinish" in opts and ("typeStyle" not in opts or opts["typeFinish"] not in TYPE_FINISHES):

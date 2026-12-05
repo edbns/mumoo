@@ -3,8 +3,7 @@
  * The reel texture is already cut, pushed-in and levelled (pack-reel.ts). This world draws that picture into
  * an off-screen texture, then finishes it: sliced into panels (Triptych, Bento, Collage, Colored Frame) or passed
  * through a shader (Fisheye, Film Grain, Broken Screen), exposed twice (Double Exposure), or caught on the beat (Stutter). The lyrics are drawn on top so they
- * stay readable, except under Fisheye, where they sit in the black below the lens and pass behind it, and Colored
- * Frame, where they sit on the solid colour above and below the video. Preview and cloud render share this code.
+ * stay readable, except under Colored Frame, where they sit on the solid colour above and below the video. Preview and cloud render share this code.
  */
 import { BlurFilter, Container, Graphics, Rectangle, RenderTexture, Sprite, Texture, type Filter, type Renderer } from 'pixi.js';
 import { HEIGHT, WIDTH } from './composition';
@@ -48,7 +47,7 @@ void main(void) {
   if (rn > 1.0) { finalColor = vec4(0.0); return; }
   float rs = tan(rn * uBend) / tan(uBend) * uReach;
   vec2 dir = rn > 0.0 ? p / length(p) : vec2(0.0);
-  vec2 s = dir * rs / vec2(1.0, uAspect) + vec2(0.5, 0.45);
+  vec2 s = dir * rs / vec2(1.0, uAspect) + vec2(0.5, uCentreY);
   vec4 colour = texture(uTexture, mirrored(s) * m);
   float rim = smoothstep(0.72, 1.0, rn);
   colour.rgb *= 1.0 - 0.75 * rim;
@@ -184,11 +183,6 @@ type Look = {
 
 const BLACK = '#0b0b0c';
 const LIGHT = '#f7f4ee';
-/** Whether a colour reads on black. */
-const light = (hex: string) => {
-  const n = parseInt(hex.replace('#', ''), 16);
-  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.5;
-};
 /** Triptych: the frame split into three upright panels, pulled apart with a clear black gap and the same margin around them. */
 const TRIPTYCH_GAP: Record<string, number> = { narrow: 32, medium: 48, wide: 72, breathing: 60 };
 
@@ -279,18 +273,18 @@ const BAND_PAD = 40;
 const FRAME_RADIUS = 36;
 const FRAME_EDGE = 4;
 
-/** Fisheye: one round lens in the black, centred across and a little above the middle; the variants bulge more. */
-const LENS_RADIUS = 0.86;
-const LENS_CY = 0.42;
+/**
+ * Fisheye: one round lens as tall as the frame but for a little black above and below (the owner's of 5 Dec 2026), wider than the
+ * frame so its sides are cut off; the variants bulge more. Its rim reaches just past the picture's top and bottom, under the dark rim.
+ */
+const LENS_RADIUS = 0.92 * (HEIGHT / WIDTH);
+const LENS_CY = 0.5;
 const LENS: Record<string, { bend: number; reach: number }> = {
-  subtle: { bend: 0.85, reach: 0.6 },
-  medium: { bend: 1.05, reach: 0.64 },
-  strong: { bend: 1.22, reach: 0.72 },
-  extreme: { bend: 1.38, reach: 0.8 },
+  subtle: { bend: 0.7, reach: 0.92 },
+  medium: { bend: 0.95, reach: 0.92 },
+  strong: { bend: 1.15, reach: 0.94 },
+  extreme: { bend: 1.32, reach: 0.96 },
 };
-/** Under Fisheye the lyrics are made smaller and moved into the black below the lens (`LYRICS_AT`, a share of the height). */
-const LYRICS_SCALE = 0.7;
-const LYRICS_AT = 0.82;
 const GRAIN_LOOK: Record<string, { amount: number; size: number; flicker: number; scratch: number; halation: number; sepia: number; fade: number }> = {
   fine: { amount: 0.14, size: 2.5, flicker: 0.03, scratch: 0.45, halation: 0, sepia: 0.25, fade: 0.1 },
   classic: { amount: 0.18, size: 3, flicker: 0.05, scratch: 0.7, halation: 0.2, sepia: 0.35, fade: 0.08 },
@@ -572,11 +566,10 @@ export function createTreatmentWorld(resolution = 1): TreatmentWorld {
         backdrop.fill({ color: BLACK });
       }
 
-      // The lens covers the lyrics; everywhere else they are over the picture.
-      root.setChildIndex(treated, kind === 'fisheye' ? root.children.length - 1 : root.getChildIndex(panels) + 1);
-      type.root.pivot.set(kind === 'fisheye' ? WIDTH / 2 : 0, kind === 'fisheye' ? HEIGHT * 0.58 : 0);
-      type.root.position.set(kind === 'fisheye' ? WIDTH / 2 : 0, kind === 'fisheye' ? HEIGHT * LYRICS_AT : 0);
-      type.root.scale.set(kind === 'fisheye' ? LYRICS_SCALE : 1);
+      root.setChildIndex(treated, root.getChildIndex(panels) + 1);
+      type.root.pivot.set(0, 0);
+      type.root.position.set(0, 0);
+      type.root.scale.set(1);
       type.root.rotation = 0;
 
       if (kind === 'fisheye') {
@@ -711,14 +704,7 @@ export function createTreatmentWorld(resolution = 1): TreatmentWorld {
       below.root.position.set(0, 0);
       below.root.scale.set(1);
       below.paint(style, { ...frame, words: [], ink: LIGHT, accent: LIGHT, shadow: '#000000' });
-      const onBlack = kind === 'fisheye';
-      const colours = typeColours(palette, input.typeAccent);
-      type.paint(style, {
-        ...frame,
-        words,
-        ...colours,
-        ...(onBlack ? { ink: LIGHT, accent: light(colours.accent) ? colours.accent : LIGHT, shadow: '#000000', onAccent: '#0d0d12' } : {}),
-      });
+      type.paint(style, { ...frame, words, ...typeColours(palette, input.typeAccent) });
       if (turn) {
         // Sideways: the lyrics turn with the picture, centred and fitted in the landscape frame.
         const bounds = type.root.getLocalBounds();

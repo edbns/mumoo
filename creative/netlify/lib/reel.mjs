@@ -10,7 +10,8 @@ export const REEL_MAX = 12;
 /** Our photography (with a live look), a video treatment and Riso (whole-frame) draw a reel; it replaces every other picture of the card. */
 export function reelIds(opts) {
   const reel = opts?.reel;
-  if (!Array.isArray(reel) || reel.length < REEL_MIN || reel.length > REEL_MAX) return { refused: 'A reel needs between two and twelve pictures.' };
+  if (opts?.oneTake !== undefined && (opts.oneTake !== true || !Array.isArray(reel) || reel.length !== 1 || opts.reelPins !== undefined || opts.reelOpener !== undefined)) return { refused: 'Invalid video settings.' };
+  if (!Array.isArray(reel) || reel.length < (opts.oneTake ? 1 : REEL_MIN) || reel.length > REEL_MAX) return { refused: 'A reel needs between two and twelve pictures.' };
   if (!['filter', 'riso', 'treatment', 'window'].includes(opts.style)) return { refused: 'A reel is kept for a different style.' };
   if (['plateId', 'effectId', 'photoUrl', 'cutoutUrl', 'motionUrl'].some((key) => opts[key] !== undefined)) return { refused: 'A reel is the card’s only picture.' };
   const ids = reel.map((entry) => entry?.id);

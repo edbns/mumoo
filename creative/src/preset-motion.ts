@@ -39,6 +39,16 @@ export type PresetLook = {
   gate: number;
   /** A tilt-shift: the top and bottom of the picture softened by this (a share of the frame), the middle sharp. */
   edgeBlur: number;
+  /** Lens light (a grade's): horizontal anamorphic streaks from the brightest lights, a four-point star on each, and a mist filter's soft bloom. */
+  streak?: number;
+  star?: number;
+  mist?: number;
+  /** Old film's dust specks and a scratch now and then. */
+  dust?: number;
+  /** A worn tape: the head-switching noise along the bottom and the picture jittering up and down. */
+  warble?: number;
+  /** The light leak's colour (warm orange when absent). */
+  leakTint?: readonly [number, number, number];
 };
 
 /** The camera and the moment's effects. Shift is in shares of the frame, rotation in radians, blur in shares of the frame. */
@@ -73,8 +83,8 @@ export type PresetFrame = {
   /** The glitch's small pieces (lines, bars, boxes, a ghost): drawn anew at each tick, as many as `glitchDense` (0..1) says. */
   glitchTick: number;
   glitchDense: number;
-  /** The camcorder's REC display or a security camera's, or null. `dot` is the blinking red light. */
-  rec: { label: string; dot: boolean; time: string; date: string } | null;
+  /** The camcorder's REC display or a security camera's, or a tape's PLAY, or null. `dot` is the blinking red light, `play` the play arrow. */
+  rec: { label: string; dot: boolean; time: string; date: string; play?: boolean } | null;
 };
 
 export type PresetMusic = {
@@ -259,6 +269,11 @@ function recDisplay(ms: number, seed: number) {
 }
 
 const two = (n: number) => String(n).padStart(2, '0');
+
+/** A tape played back: PLAY and its arrow, and the date and time it was recorded, as `recDisplay` stamps them. */
+export function playDisplay(ms: number, seed: number) {
+  return { ...recDisplay(ms, seed), label: 'PLAY', dot: false, play: true };
+}
 
 /** A security camera's stamp: its number, a 24-hour clock running with the song, a recent date. */
 function cctvDisplay(ms: number, seed: number) {

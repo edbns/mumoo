@@ -339,9 +339,18 @@ const OPENER_TO_MS = 2600;
  * `rhythm`: an edit preset's way of cutting (`edit-presets.ts`), instead of the Director's own. `pins`: clips held for the lines that name
  * what they show (`pinnedCuts`); each plays only there, and the rest of the reel turns without them. `opener`: a clip that opens the
  * reel on its last moments (`withOpener`) and is never shown again in it; the edit goes on from the cut after it, with no loop back.
+ * `oneTake`: the reel's first clip plays the whole card through, with no cut, from its first shot to its last and round again.
  */
 export function planReel(assets: readonly ReelAsset[], music: DirectorMusic | null, seed: number, durationMs: number, rhythm?: PresetRhythm, pins: readonly ReelPin[] = [],
-  opener?: number): Segment[] {
+  opener?: number, oneTake = false): Segment[] {
+  const take = oneTake ? assets.findIndex(asset => asset.kind === 'clip' && asset.shots.length > 0) : -1;
+  if (take >= 0) {
+    const { shots } = assets[take] as Extract<ReelAsset, { kind: 'clip' }>;
+    const first = Math.min(...shots.map(shot => shot[0]));
+    const end = Math.max(...shots.map(shot => shot[1]));
+    const startMs = first === 0 && end >= OPENING_SKIP_MS * 2 ? OPENING_SKIP_MS : first;
+    return [{ atMs: 0, endMs: durationMs, asset: take, startMs, pieceEndMs: end, fromMs: startMs, zoom: [1, 1] }];
+  }
   const lead = opener === undefined ? undefined : assets[opener];
   if (opener !== undefined && lead?.kind === 'clip' && pieces(lead.shots).length) {
     const rest = assets.map((asset, index): ReelAsset => (index === opener ? { kind: 'clip', shots: [] } : asset));

@@ -137,6 +137,7 @@ function packOpts(
     ...(slot.grade ? { grade: slot.grade } : {}),
     cues: lyrics ? composition.cues : [],
     ...(reelPins.length ? { reelPins } : {}),
+    ...(slot.oneTake && 'reel' in drawn && drawn.reel?.length === 1 ? { oneTake: true } : {}),
     // A Wild Card opens on its meme only while the meme is still there to open on.
     ...(slot.wild && slot.preset && 'reel' in drawn && drawn.reel?.[0]?.id === slot.reelIds?.[0] ? { reelOpener: 0, plainLook: true } : {}),
     music,
@@ -325,7 +326,7 @@ export function CreativesPackStudio({
     return upload ? asLibraryPicture(upload) : (library ?? []).find(item => item.id === id) ?? memes.find(item => item.id === id) ?? null;
   };
   /** The pictures and clips of a Director's reel, in the order it opens on them. Null when too few of them are still in the library. */
-  const reelOf = (ids: readonly string[] | undefined): Picture | undefined => {
+  const reelOf = (ids: readonly string[] | undefined, oneTake = false): Picture | undefined => {
     const sources = (ids ?? []).flatMap((id): ReelSource[] => {
       const item = libraryItem(id);
       if (!item) return [];
@@ -333,10 +334,10 @@ export function CreativesPackStudio({
       if (item.kind === 'photo') return [{ id, kind: 'photo', url: item.url, ...mix }];
       return item.motionUrl ? [{ id, kind: 'clip', url: item.motionUrl, ...(item.shots ? { shots: item.shots } : {}), ...(item.url ? { poster: item.url } : {}), ...(item.smallUrl ? { small: item.smallUrl } : {}), ...mix }] : [];
     });
-    return sources.length >= 2 ? { reel: sources } : undefined;
+    return sources.length >= 2 || (oneTake && sources[0]?.kind === 'clip') ? { reel: sources } : undefined;
   };
   const pictureOf = (row: ShelfRow, slot?: CreativesPackSlot) =>
-    (ownFor(row) ? drawingFrom(ownFor(row)) : undefined) ?? (slot?.reelIds ? reelOf(slot.reelIds) : undefined) ?? (slot?.libraryId ? drawingFrom(libraryItem(slot.libraryId)) : undefined);
+    (ownFor(row) ? drawingFrom(ownFor(row)) : undefined) ?? (slot?.reelIds ? reelOf(slot.reelIds, slot.oneTake) : undefined) ?? (slot?.libraryId ? drawingFrom(libraryItem(slot.libraryId)) : undefined);
   const pictureIds = own?.id ?? (ownPool ? `own:${readyIds}` : 'ours');
 
   const view = useMemo(() => Object.fromEntries(SHELF_ROWS.map((def): [ShelfRow, RowView] => {
@@ -642,7 +643,7 @@ export function CreativesPackStudio({
       return upload ? { available: true, picture: drawingFrom(upload) } : { available: false };
     }
     if (item.slot.reelIds) {
-      const picture = reelOf(item.slot.reelIds);
+      const picture = reelOf(item.slot.reelIds, item.slot.oneTake);
       return picture ? { available: true, picture } : { available: false };
     }
     if (item.slot.libraryId) {

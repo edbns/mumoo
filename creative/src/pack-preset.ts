@@ -87,6 +87,14 @@ uniform float uGlitchK;
 uniform float uGlitchAt;
 uniform float uGlitchTick;
 uniform float uGlitchDense;
+uniform float uStreak;
+uniform float uStar;
+uniform float uMist;
+uniform float uDust;
+uniform float uWarble;
+uniform float uLkR;
+uniform float uLkG;
+uniform float uLkB;
 
 vec2 frameMax() { return uOutputFrame.zw * uInputSize.zw; }
 vec2 mirrored(vec2 n) { return 1.0 - abs(1.0 - mod(n, 2.0)); }
@@ -127,6 +135,9 @@ void main(void) {
   float band = (1.0 - smoothstep(0.0, 0.035, abs(n.y - fract(uTime * 0.09 + uSeed * 0.37)))) * uTracking;
   float tear = uTear * (1.0 - smoothstep(0.0, 0.07, abs(n.y - fract(uSeed * 0.71 + frame * 0.137))));
   float dx = (hash(vec2(floor(n.y * 270.0), frame)) - 0.5) * 0.03 * (band + tear) + sin(n.y * 90.0 + uTime * 5.0) * 0.0005 * uTracking;
+  // A worn tape: the head switching tears the last lines sideways, and the whole picture jitters up and down a little.
+  float head = smoothstep(0.955, 0.985, n.y) * uWarble;
+  dx += head * (hash(vec2(floor(n.y * 480.0), frame)) - 0.3) * 0.05;
   vec2 m = n;
   // The glitch's small pieces, each in or out at every tick (about twelve a second), more of them just after the beat.
   if (glitchIs(6.0)) m = fract(m * 2.0);
@@ -157,7 +168,7 @@ void main(void) {
       }
     }
   }
-  vec2 s = camera(m) + vec2(dx, 0.0);
+  vec2 s = camera(m) + vec2(dx, (hash(vec2(frame, 3.7)) - 0.5) * 0.003 * uWarble);
 
   vec3 c;
   float zoomBlur = uZoomBlur + uPulse * 0.018;
@@ -215,12 +226,40 @@ void main(void) {
     c += (c - around) * uSharpen * 2.0;
   }
   vec3 glow = vec3(0.0);
-  if (uHalation > 0.0) {
+  if (uHalation > 0.0 || uMist > 0.0) {
+    vec3 soft = vec3(0.0);
     for (int i = 0; i < 8; i++) {
       float a = float(i) * 0.785398;
-      glow += max(pick(s + vec2(cos(a), sin(a) / uAspect) * 0.014) - 0.6, 0.0);
+      vec3 near = pick(s + vec2(cos(a), sin(a) / uAspect) * 0.014);
+      glow += max(near - 0.6, 0.0);
+      soft += near;
     }
     glow /= 8.0;
+    // A mist filter: what is brighter around a point spills softly over it, so lights bloom into the dark.
+    c += max(soft / 8.0 - c, 0.0) * uMist;
+  }
+  vec3 flare = vec3(0.0);
+  // Each pixel samples the lens light a little further along than its neighbour, so the steps between samples melt into one streak.
+  float jitter = hash(gl_FragCoord.xy + frame * 1.7);
+  if (uStreak > 0.0) {
+    // Anamorphic streaks: the brightest lights drawn out sideways in their own colour, fading along.
+    for (int i = 0; i < 12; i++) {
+      float k = (float(i) + jitter) / 12.0;
+      vec2 o = vec2(k * 0.16, 0.0);
+      flare += (max(pick(s + o) - 0.8, 0.0) + max(pick(s - o) - 0.8, 0.0)) * (1.0 - k) * (1.0 - k);
+    }
+    flare *= uStreak * 0.9;
+  }
+  if (uStar > 0.0) {
+    // A star filter: four short points on every bright light, across and up and down.
+    vec3 star = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float k = (float(i) + jitter) / 8.0;
+      vec2 x = vec2(k * 0.035, 0.0);
+      vec2 y = vec2(0.0, k * 0.035 / uAspect);
+      star += (max(pick(s + x) - 0.8, 0.0) + max(pick(s - x) - 0.8, 0.0) + max(pick(s + y) - 0.8, 0.0) + max(pick(s - y) - 0.8, 0.0)) * pow(1.0 - k, 2.0);
+    }
+    flare += star * uStar * 1.2;
   }
   float heat = 0.0;
   if (uTrails > 0.0) {
@@ -249,6 +288,7 @@ void main(void) {
   // A grade's tone, after the blacks are crushed: a gain from the shadows' colour to the highlights', so black stays black.
   c *= mix(vec3(uTsR, uTsG, uTsB), vec3(uThR, uThG, uThB), clamp(dot(c, vec3(0.299, 0.587, 0.114)), 0.0, 1.0));
   c += glow * vec3(uHaR, uHaG, uHaB) * uHalation * 2.5;
+  c += flare * 1.6;
   if (uTrails > 0.0) {
     // The picture a little darker under the fire, which runs red at its tips, gold, then white at its core.
     // A picture already bright there takes little of it, so daylight is not burnt orange all over.
@@ -301,13 +341,24 @@ void main(void) {
 
   if (uLeak > 0.0) {
     vec2 q = (n - vec2(uLeakX, 0.38)) * vec2(1.0, 0.55);
-    vec3 burn = vec3(1.0, 0.45, 0.14) * uLeak * (exp(-dot(q, q) * 7.0) * 0.95 + 0.22 * (1.0 - n.x));
+    vec3 burn = vec3(uLkR, uLkG, uLkB) * uLeak * (exp(-dot(q, q) * 7.0) * 0.95 + 0.22 * (1.0 - n.x));
     c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - clamp(burn, 0.0, 1.0));
   }
   if (uGrain > 0.0) {
     float g = hash(floor(gl_FragCoord.xy / uScale / uGrainSize) + frame * vec2(17.0, 31.0)) - 0.5;
     float mid = 1.0 - abs(dot(c, vec3(0.299, 0.587, 0.114)) - 0.5) * 1.2;
     c += g * uGrain * (0.6 + 0.6 * mid);
+  }
+  if (uDust > 0.0) {
+    // Dust on the film, new every other frame: a few specks, dark or light, and now and then a fine scratch down the picture.
+    float step15 = floor(uTime * 15.0);
+    vec2 cell = floor(n * vec2(270.0, 480.0));
+    if (hash(cell + step15 * vec2(7.13, 3.31)) > 1.0 - 0.00018 * uDust) c = hash(cell.yx + step15) > 0.4 ? c * 0.3 : c + 0.45;
+    float scratchX = hash(vec2(step15, 9.1));
+    if (hash(vec2(step15, 4.4)) < 0.3 * uDust && abs(n.x - scratchX) < 0.0007) c = c * 0.6 + 0.12;
+  }
+  if (head > 0.0) {
+    c = mix(c, vec3(hash(vec2(floor(n.x * 300.0), frame + floor(n.y * 480.0)))), head * 0.35);
   }
   if (uTracking > 0.0) {
     c *= 1.0 - uScan * 0.5 * (1.0 + sin(gl_FragCoord.y / uScale * 1.5708));
@@ -330,6 +381,7 @@ void main(void) {
 `;
 
 const WHITE = [1, 1, 1] as const;
+const LEAK = [1, 0.45, 0.14] as const;
 
 const NAMES = [
   'uTime', 'uSeed', 'uAspect', 'uZoom', 'uShiftX', 'uShiftY', 'uRotate', 'uWhip', 'uZoomBlur', 'uBarrel',
@@ -338,6 +390,7 @@ const NAMES = [
   'uHalation', 'uHaR', 'uHaG', 'uHaB', 'uGrain', 'uGrainSize', 'uChroma', 'uTracking', 'uScan', 'uSoften', 'uSharpen',
   'uVignette', 'uFlash', 'uLeak', 'uLeakX', 'uTear', 'uPulse', 'uGate', 'uEdgeBlur', 'uFlR', 'uFlG', 'uFlB', 'uScale',
   'uTrails', 'uGlitch', 'uGlitchK', 'uGlitchAt', 'uGlitchTick', 'uGlitchDense',
+  'uStreak', 'uStar', 'uMist', 'uDust', 'uWarble', 'uLkR', 'uLkG', 'uLkB',
 ] as const;
 
 /** The REC display's face: a pixel face of the catalogue, loaded with the card's own (pack-renderer.ts). */
@@ -411,6 +464,8 @@ export function createPresetPass(resolution = 1): PresetPass {
         uEdgeBlur: look.edgeBlur, uFlR: frame.flashTint[0], uFlG: frame.flashTint[1], uFlB: frame.flashTint[2],
         uTrails: frame.trails, uGlitch: frame.glitch, uGlitchK: frame.glitchK, uGlitchAt: frame.glitchAt,
         uGlitchTick: frame.glitchTick, uGlitchDense: frame.glitchDense,
+        uStreak: look.streak ?? 0, uStar: look.star ?? 0, uMist: look.mist ?? 0, uDust: look.dust ?? 0, uWarble: look.warble ?? 0,
+        uLkR: (look.leakTint ?? LEAK)[0], uLkG: (look.leakTint ?? LEAK)[1], uLkB: (look.leakTint ?? LEAK)[2],
       });
       sprite.texture = picture;
       sprite.width = target.width;
@@ -423,6 +478,13 @@ export function createPresetPass(resolution = 1): PresetPass {
         if (frame.rec.dot) {
           dot.circle(REC_MARGIN + 16, REC_MARGIN + 24, 15);
           dot.fill({ color: 0xe8202a });
+        }
+        if (frame.rec.play) {
+          const left = REC_MARGIN + recLabel.width + 18;
+          dot.poly([left + 3, REC_MARGIN + 9, left + 33, REC_MARGIN + 26, left + 3, REC_MARGIN + 43]);
+          dot.fill({ color: 0x000000, alpha: 0.6 });
+          dot.poly([left, REC_MARGIN + 6, left + 30, REC_MARGIN + 23, left, REC_MARGIN + 40]);
+          dot.fill({ color: 0xf4f4f0 });
         }
         time.text = frame.rec.time;
         date.text = frame.rec.date;

@@ -89,7 +89,7 @@ export const BOARD_LEAVES_OUT: Readonly<Record<string, readonly ShelfRow[]>> = {
   'street-concrete': ['broken', 'ascii', 'screenshot', 'thermal'],
   'block-party': ['silhouette', 'screenshot'],
   'luxury-flex': ['broken', 'ascii', 'screenshot', 'thermal'],
-  'night-neon': ['broken', 'stutter', 'halftone', 'window', 'screenshot', 'pulise', 'thermal', 'sideways', 'fisheye', 'collage'],
+  'night-neon': ['broken', 'stutter', 'halftone', 'ascii', 'window', 'screenshot', 'pulise', 'thermal', 'sideways', 'fisheye', 'collage'],
   'intimate-velvet': ['triptych', 'broken', 'halftone', 'stutter', 'bento', 'fisheye', 'sideways', 'thermal', 'screenshot', 'pulise', 'window'],
   'live-raw': ['pulise', 'window', 'screenshot', 'riso', 'sideways', 'fisheye', 'collage', 'silhouette'],
   'pop-studio': ['silhouette', 'broken', 'screenshot', 'halftone', 'stutter', 'thermal', 'sideways'],
@@ -138,6 +138,8 @@ export type CreativesPackSlot = {
   reelIds?: string[];
   /** The clips held under the sung lines that name what they show (`lyric-match.ts`), each one of `reelIds`. Played only with lyrics on. */
   reelPins?: LyricPin[];
+  /** One take: `reelIds` is one clip, played through with no cut and looped when shorter than the card (`BOARD_REEL_SHAPE`). */
+  oneTake?: true;
   /** A Wild Card: the meme clip (first of `reelIds`) its edit opens on, and that its preset brings no colour (`plainLook`). */
   wild?: true;
   /** Our photography: the baked effect on our approved photo (`punch-plates/effects/{id}.jpg`), until the person uses their own picture. */
@@ -669,14 +671,40 @@ export const sungLines = (cues: readonly LyricCue[]): LyricLine[] => phrasesFor(
   text: phrase.words.map(word => word.text).join(' '), startMs: phrase.startMs, endMs: phrase.words.at(-1)!.endMs,
 }));
 
+/**
+ * How a board's Directed reels are made (the owner's of 5 Dec 2026), where it differs from the rest: each card edits `least` to `most`
+ * pictures, and the templates whose place in the deal comes round every `oneTakeEvery` play one clip alone instead (`oneTake`), so a
+ * page of eight shows one or two. Never a split screen, which needs pictures for its tiles.
+ */
+export const BOARD_REEL_SHAPE: Readonly<Record<string, { least: number; most: number; oneTakeEvery: number }>> = {
+  'night-neon': { least: 4, most: 6, oneTakeEvery: 5 },
+};
+const SPLIT_ROWS: readonly ShelfRow[] = ['triptych', 'collage', 'bento', 'double'];
+
+/** A card of a `BOARD_REEL_SHAPE` board: its reel cut down to its own count, or to its first clip as one take. */
+export function reelShape(slot: CreativesPackSlot, board: string | null, oneTake: boolean, clipIds: ReadonlySet<string>, seed: string, index: number): CreativesPackSlot {
+  const shape = board ? BOARD_REEL_SHAPE[board] : undefined;
+  if (!shape || !slot.reelIds) return slot;
+  if (oneTake && !SPLIT_ROWS.includes(slot.row)) {
+    const clip = slot.reelIds.find(id => clipIds.has(id));
+    if (clip) {
+      const one: CreativesPackSlot = { ...slot, reelIds: [clip], oneTake: true, reason: `${slot.reason} · one take` };
+      delete one.reelPins;
+      return one;
+    }
+  }
+  const count = shape.least + hashPick(seed, `reel:${index}`, shape.most - shape.least + 1);
+  return slot.reelIds.length > count ? { ...slot, reelIds: slot.reelIds.slice(0, count) } : slot;
+}
+
 /** The card's reel holding `pins`' clips: one missing from it takes the place of the last picture no pin holds (never the opening one). */
-export function withPins(slot: CreativesPackSlot, pins: readonly LyricPin[]): CreativesPackSlot {
+export function withPins(slot: CreativesPackSlot, pins: readonly LyricPin[], most = REEL_MOST): CreativesPackSlot {
   if (!slot.reelIds || !pins.length) return slot;
   const reelIds = [...slot.reelIds];
   const held = new Set(pins.map(pin => pin.id));
   for (const id of held) {
     if (reelIds.includes(id)) continue;
-    if (reelIds.length < REEL_MOST) { reelIds.push(id); continue; }
+    if (reelIds.length < most) { reelIds.push(id); continue; }
     let free = reelIds.length - 1;
     while (free > 0 && held.has(reelIds[free])) free -= 1;
     if (free > 0) reelIds[free] = id;
@@ -785,9 +813,12 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   const lines = sungLines(profile.approvedLyrics?.cues ?? profile.heardLyrics?.cues ?? []);
   // When the word fits: a line that names what a clip of the crate shows holds that clip, from either board of a shared crate.
   const crateClips = reel.length >= 2 && lines.length ? [...new Map(footage().flat().filter(isClip).map(item => [item.id, item])).values()] : [];
+  const shape = techniqueBoard ? BOARD_REEL_SHAPE[techniqueBoard] : undefined;
+  const oneTake = Boolean(shape) && (place + generation + hashPick(song, 'one-take', shape!.oneTakeEvery)) % shape!.oneTakeEvery === 0;
+  const clipIds = new Set(reel.filter(isClip).map(item => item.id));
   const edited = reel.length < 2 ? ordered : ordered.map((slot, index) => {
-    const cut = reeled(slot, reel, index);
-    return crateClips.length ? withPins(cut, lyricPins(lines, crateClips, profile.clip.durationMs, `${song}:${generation}:${row}:${index}`)) : cut;
+    const cut = reelShape(reeled(slot, reel, index), techniqueBoard, oneTake, clipIds, seed, index);
+    return crateClips.length && !cut.oneTake ? withPins(cut, lyricPins(lines, crateClips, profile.clip.durationMs, `${song}:${generation}:${row}:${index}`), shape?.most) : cut;
   });
   // A card tells its board only when it really draws a library picture from it: a reel of a shared crate, the board its first such picture is on.
   const filed = (slot: CreativesPackSlot) => {

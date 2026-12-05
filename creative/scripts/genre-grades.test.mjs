@@ -39,14 +39,59 @@ test('a rock, metal or punk song gets the grades of its style, then of where it 
   for (const board of ['rave-warehouse', 'street-concrete', 'horizon-soul', 'sad-melancholy', null]) assert.deepEqual(grades.gradesFor(board, { genre: 'Rock', style: 'nu metal' }), [], String(board));
 });
 
+test('a Night Drive, Neon & Lo-Fi song gets neon, the night drive or lo-fi from its style, then from where it sits', () => {
+  const night = (style, subGenre, genre = 'Electronic') => grades.gradesFor('night-neon', { genre, subGenre, style });
+  assert.deepEqual(night('synthwave'), ['neon']);
+  assert.deepEqual(night('vaporwave'), ['neon']);
+  assert.deepEqual(night('retrowave'), ['neon']);
+  assert.deepEqual(night('chillsynth'), ['neon']);
+  assert.deepEqual(night('dark synthwave'), ['sodium'], 'dark synthwave drives at night');
+  assert.deepEqual(night('phonk'), ['sodium']);
+  assert.deepEqual(night('UK drill', 'Trap', 'Hip-Hop & Rap'), ['sodium']);
+  assert.deepEqual(night('trap music', 'Trap', 'Hip-Hop & Rap'), ['sodium']);
+  assert.deepEqual(night('alternative R&B', undefined, 'R&B'), ['sodium']);
+  assert.deepEqual(night('lofi hip-hop', 'Boom Bap / Lo-Fi', 'Hip-Hop & Rap'), ['peach', 'teal']);
+  assert.deepEqual(night('late night lo-fi'), ['peach', 'teal'], 'late-night lo-fi is lo-fi, not the drive');
+  assert.deepEqual(night('chillhop'), ['peach', 'teal']);
+  assert.deepEqual(night('chillwave'), ['peach', 'teal']);
+  assert.deepEqual(night(undefined, 'Synthwave / Vaporwave'), ['neon']);
+  assert.deepEqual(night(undefined, 'Boom Bap / Lo-Fi', 'Hip-Hop & Rap'), ['peach', 'teal']);
+  assert.deepEqual(night(undefined, 'Indie Pop', 'Pop'), ['peach', 'teal']);
+  assert.deepEqual(night(undefined, 'General Electronic'), ['neon']);
+  assert.deepEqual(night(undefined, 'Trap', 'Hip-Hop & Rap'), ['sodium']);
+  assert.deepEqual(night(undefined, undefined, 'Pop'), ['sodium'], 'the board is the night drive first');
+});
+
+test('Night Drive, Neon & Lo-Fi\'s grades look like their references', () => {
+  const G = grades.GENRE_GRADES;
+  assert.ok(G.neon.toneShadow[2] > G.neon.toneShadow[1] * 2 && G.neon.toneShadow[0] > G.neon.toneShadow[1] * 2, 'neon\'s blacks are violet');
+  assert.ok(G.neon.saturation > 1.3 && G.neon.lens.star > 0, 'neon is saturated, with a star on its lights');
+  assert.ok(G.sodium.toneShadow[2] > 1.4 && G.sodium.toneHighlight[0] > G.sodium.toneHighlight[2] * 1.6, 'navy shadows, amber light');
+  assert.ok(G.sodium.lens.streak > 0 && G.sodium.crush > 0, 'the night drive\'s blacks are crushed, its lights streak');
+  for (const id of ['peach', 'teal']) assert.ok(G[id].lift >= 0.1 && G[id].contrast < 1 && G[id].lens.mist > 0 && G[id].lens.dust > 0, `${id} is milky and soft, with dust`);
+  assert.ok(G.peach.osd && G.peach.lens.warble > 0, 'warm lo-fi is a worn tape, played back');
+  assert.ok(G.teal.toneShadow[2] > G.teal.toneShadow[0] && G.teal.toneHighlight[0] > G.teal.toneHighlight[2], 'cold lo-fi: teal shadows, orange windows');
+  for (const id of ['neon', 'sodium', 'peach', 'teal']) {
+    const black = G[id].lift * Math.min(...G[id].toneShadow);
+    assert.ok(black > 0 && black < 0.15, `${id}'s blacks are tinted, never grey and never milky white (${black})`);
+  }
+  assert.equal(grades.gradeShowsPlay('peach'), true);
+  assert.equal(grades.gradeShowsPlay('sodium'), false);
+  assert.equal(grades.gradeShowsPlay(undefined), false);
+});
+
 test('a grade sets the colour and keeps the preset\'s texture: its tape, its gate, and at least its grain', () => {
   const vhs = motion.lookOf('vhs', 'rec');
   for (const id of grades.GENRE_GRADE_IDS) {
     const graded = grades.withGenreGrade(vhs, id);
-    const { grain, vignette, ...colour } = grades.GENRE_GRADES[id];
+    const { grain, vignette, lens = {}, ...colour } = grades.GENRE_GRADES[id];
+    delete colour.osd;
     for (const [key, value] of Object.entries(colour)) assert.deepEqual(graded[key], value, `${id}: ${key}`);
-    assert.equal(graded.chroma, vhs.chroma, id);
-    assert.equal(graded.tracking, vhs.tracking, id);
+    assert.equal(graded.lens, undefined, id);
+    assert.equal(graded.osd, undefined, id);
+    assert.equal(graded.chroma, Math.max(vhs.chroma, lens.chroma ?? 0), id);
+    assert.equal(graded.tracking, Math.max(vhs.tracking, lens.tracking ?? 0), id);
+    for (const [key, value] of Object.entries(lens)) if (typeof value === 'number') assert.ok(graded[key] >= value, `${id}: ${key}`);
     assert.ok(graded.grain >= grain && graded.grain >= vhs.grain, id);
     assert.ok(graded.vignette >= vignette, id);
   }
