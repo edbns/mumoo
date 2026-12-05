@@ -216,7 +216,16 @@ function App() {
   const [delivered, setDelivered] = useState(0);
   /** The song whose videos were last delivered: its work is done once nothing is being made and nothing is waiting in the cart. */
   const [doneFor, setDoneFor] = useState('');
-  const download = useCartDownload({ token: accessToken, cart, onDelivered: () => { setCartOpen(false); setDelivered(count => count + 1); setDoneFor(songKey); } });
+  /** Videos that reached Media while the person was elsewhere (on Create with a new song, on Smart Links): the profile icon shows them. */
+  const [freshVideos, setFreshVideos] = useState(0);
+  const onMedia = page === 'history' && profileTab === 'creatives';
+  const onMediaNow = useRef(onMedia);
+  onMediaNow.current = onMedia;
+  useEffect(() => { if (onMedia) setFreshVideos(0); }, [onMedia]);
+  const download = useCartDownload({ token: accessToken, cart, onDelivered: count => {
+    setCartOpen(false); setDelivered(total => total + 1); setDoneFor(songKey);
+    if (!onMediaNow.current) setFreshVideos(fresh => fresh + count);
+  } });
   // However videos start while the chosen videos page is open, the person watches them being made in Media, not there.
   const making = download.progress !== null;
   useEffect(() => { if (making && cartOpen) toMedia(); }, [making, cartOpen]);
@@ -503,7 +512,8 @@ function App() {
         {page === 'create' && buffer && <Button variant="secondary" onClick={() => setAskingStartOver(true)}><RotateCcwIcon aria-hidden="true" className="size-4" />Start over</Button>}
         {page === 'create' && <Button variant="secondary" onClick={() => setPage('links')}><Link2Icon aria-hidden="true" className="size-4" />Free Smart Links</Button>}
         {page !== 'create' && <Button variant="secondary" onClick={goCreate}><ArrowLeftIcon aria-hidden="true" className="size-4" />Create</Button>}
-        <Suspense fallback={<AccountPlaceholder />}><AccountBar page={page} onNavigate={setPage} /></Suspense>
+        <Suspense fallback={<AccountPlaceholder />}><AccountBar page={page} freshVideos={freshVideos}
+          onNavigate={next => { if (next === 'history' && freshVideos) setProfileTab('creatives'); setPage(next); }} /></Suspense>
       </div>
     </header>
     <ActionDialog open={askingStartOver} onClose={() => setAskingStartOver(false)} title="Start over with another song?"

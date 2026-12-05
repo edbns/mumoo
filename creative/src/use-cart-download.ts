@@ -47,7 +47,7 @@ function saveFile(file: Blob, name: string) {
  * person's Media (nothing downloads by itself, unless their storage is full) and the items that were made leave the cart.
  * A failure keeps the cart.
  */
-export function useCartDownload({ token, cart, onDelivered }: { token: string; cart: Cart; onDelivered: () => void }) {
+export function useCartDownload({ token, cart, onDelivered }: { token: string; cart: Cart; onDelivered: (count: number) => void }) {
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
   const [message, setMessage] = useState<DownloadMessage | null>(null);
   const running = useRef(false);
@@ -123,7 +123,7 @@ export function useCartDownload({ token, cart, onDelivered }: { token: string; c
     if (!delivered.length) return;
     latest.current.cart.removeFrom(pending.songKey, delivered);
     reportDelivered(latest.current.token, pending.songKey.split(':')[0], delivered);
-    latest.current.onDelivered();
+    latest.current.onDelivered(delivered.length);
   }
 
   async function run(begin: () => Promise<PendingDownload>) {

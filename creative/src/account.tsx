@@ -215,7 +215,7 @@ export async function confirmEmailChange(newEmail: string, code: string) {
  * The person's place in the corner. Signed out it is the Sign in button (top right, beside the cart); signed in it is
  * their profile icon at the bottom left, which opens the account menu.
  */
-export function AccountBar({ page, onNavigate }: { page: AccountPage; onNavigate: (page: AccountPage) => void }) {
+export function AccountBar({ page, freshVideos = 0, onNavigate }: { page: AccountPage; freshVideos?: number; onNavigate: (page: AccountPage) => void }) {
   const session = authClient.useSession();
   const signedIn = session.data?.user;
   /** The person shown. A check in the background (the client repeats it when the window is focused) can report nobody for a moment: until it settles, the icon stays. */
@@ -303,13 +303,14 @@ export function AccountBar({ page, onNavigate }: { page: AccountPage; onNavigate
   const groups = ACCOUNT_MENU.map(entries => entries.map(({ line, label, icon }) => line === 'credit'
     ? { label, icon, aside: allowance && allowanceLabel(allowance), onSelect: () => { setPurchase(null); setShortfall(undefined); setBuying(true); } }
     : line === 'invite' ? { label, icon, onSelect: () => setInviting(true) }
+    : line === 'history' && freshVideos ? { label, icon, aside: `${freshVideos} new`, fresh: true, onSelect: () => onNavigate(line) }
     : { label, icon, current: line === page || (line === 'links' && page === 'my-links'), onSelect: () => onNavigate(line) }));
 
   return <>
     {!known && !user && <AccountPlaceholder onSignIn={openSignIn} />}
     {known && !user && <Button variant="secondary" onClick={openSignIn}>Sign in</Button>}
     {user && <div className={PROFILE_CORNER}>
-      <UserDropdownMenu email={user.email} groups={groups} onSignOut={() => void signOut()} />
+      <UserDropdownMenu email={user.email} groups={groups} fresh={freshVideos} onSignOut={() => void signOut()} />
     </div>}
     <PurchaseCredits open={buying} onClose={() => { setBuying(false); setPurchase(null); setShortfall(undefined); }}
       initial={purchase?.buy} autoBuy={Boolean(purchase?.buy)} checkoutId={purchase?.checkoutId} shortfall={shortfall}
