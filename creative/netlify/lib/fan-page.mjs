@@ -1,3 +1,4 @@
+import { IN_APP, appLinks } from './app-links.mjs';
 import { LABELS, logoOf, previewSrc } from './services.mjs';
 
 /**
@@ -51,8 +52,23 @@ const TRACKER = "(function(){var s=document.body.getAttribute('data-l'),u='/api/
 /** sha256 of TRACKER, base64 (checked by the same test). */
 const TRACKER_HASH = '/g0rzsylaPSYvMOthjDA2MYblIOz4wqkBFfTcjLHTi0=';
 
+/**
+ * Inside another app's browser (IN_APP), a press opens the service's app by its own link (`appLinks`, on the button as data-ios and
+ * data-android): an Android intent falls back to the https link by itself; on iOS the page goes on to it when the app did not open.
+ * Anywhere else the buttons are the plain links, which the phone already hands to the app.
+ */
+const OPENER = `(function(){var u=navigator.userAgent;if(!/${IN_APP.source}/i.test(u))return;`
+  + "var i=/iPhone|iPad|iPod/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1),d=/Android/.test(u);if(!i&&!d)return;"
+  + "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a.s');if(!a)return;"
+  + "var to=a.getAttribute(i?'data-ios':'data-android');if(!to)return;e.preventDefault();if(d){location.href=to;return}"
+  + "var w=a.href,t=setTimeout(function(){if(!document.hidden)location.href=w},1600);"
+  + "document.addEventListener('visibilitychange',function v(){if(document.hidden){clearTimeout(t);document.removeEventListener('visibilitychange',v)}});"
+  + "location.href=to})})();";
+/** sha256 of OPENER, base64 (checked by the same test). */
+const OPENER_HASH = 'HAVodtDE4KX1bzI6RhfSFCF0O5rs1X3ietRS6x1Ies8=';
+
 /** Only the cover, the logos, the preview and our two scripts may load, and the events go home; nothing may frame the page. */
-export const POLICY = `default-src 'none'; img-src 'self' https:; media-src https:; style-src 'unsafe-inline'; script-src 'sha256-${PLAYER_HASH}' 'sha256-${TRACKER_HASH}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+export const POLICY = `default-src 'none'; img-src 'self' https:; media-src https:; style-src 'unsafe-inline'; script-src 'sha256-${PLAYER_HASH}' 'sha256-${TRACKER_HASH}' 'sha256-${OPENER_HASH}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 
 const STYLE = `*{box-sizing:border-box}html{background:#0b0b0b;color:#fff;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;overflow-x:hidden}
@@ -96,14 +112,17 @@ export function fanPage(link, address, home, { inPhone = false, countAs = null }
   const cover = link.cover ? esc(link.cover) : '';
   const art = link.cover ? coverSources(link.cover) : null;
   const tracked = Boolean(countAs && !inPhone);
-  const buttons = shown.map(row => `<li><a class="s" href="${esc(row.url)}" data-s="${row.service}"><img src="${esc(logoOf(home, row.service))}" alt="" width="28" height="28"><span>${esc(LABELS[row.service])}</span><em>${action(row.service)}</em></a></li>`).join('');
+  const opens = inPhone ? [] : shown.map(row => appLinks(row.service, row.url));
+  const opener = opens.some(Boolean);
+  const into = (at) => (opens[at] ? `${opens[at].ios ? ` data-ios="${esc(opens[at].ios)}"` : ''} data-android="${esc(opens[at].android)}"` : '');
+  const buttons = shown.map((row, at) => `<li><a class="s" href="${esc(row.url)}" data-s="${row.service}"${into(at)}><img src="${esc(logoOf(home, row.service))}" alt="" width="28" height="28"><span>${esc(LABELS[row.service])}</span><em>${action(row.service)}</em></a></li>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${listen}</title><meta name="description" content="${description}"><link rel="canonical" href="${esc(address)}">
 <meta property="og:type" content="${profile ? 'profile' : 'music.song'}"><meta property="og:site_name" content="mumoo"><meta property="og:title" content="${profile ? artist : `${title} · ${artist}`}"><meta property="og:description" content="${description}"><meta property="og:url" content="${esc(address)}">${cover ? `<meta property="og:image" content="${cover}"><meta name="twitter:card" content="summary_large_image">` : ''}
 <meta name="theme-color" content="#0b0b0b"><style>${STYLE}${inPhone ? 'main{padding-top:64px}' : ''}</style>${inPhone ? '<base target="_blank">' : ''}</head><body${tracked ? ` data-l="${esc(countAs)}"` : ''}>
 ${cover ? `<div class="bg" style="background-image:url('${cssUrl(coverAt(link.cover, 120))}')"></div>` : ''}<main><div class="art${profile ? ' face' : ''}">${art ? `<img src="${esc(art.src)}"${art.srcset ? ` srcset="${esc(art.srcset)}" sizes="min(72vw,280px)"` : ''} alt="${title} ${profile ? 'photo' : 'cover'}" width="280" height="280" fetchpriority="high">` : ''}${link.preview ? '<button id="p" type="button" aria-label="Play preview"></button>' : ''}</div>
 <h1>${title}</h1><p class="by">${profile ? 'Artist' : artist}</p><ul>${buttons}</ul></main>
-<footer><a href="${esc(home)}/smart-links">Made with <b>mumoo</b></a></footer>${link.preview ? `<audio id="a" preload="none" src="${esc(previewSrc(link.preview, home))}"></audio><script>${PLAYER}</script>` : ''}${tracked ? `<script>${TRACKER}</script>` : ''}
+<footer><a href="${esc(home)}/smart-links">Made with <b>mumoo</b></a></footer>${link.preview ? `<audio id="a" preload="none" src="${esc(previewSrc(link.preview, home))}"></audio><script>${PLAYER}</script>` : ''}${tracked ? `<script>${TRACKER}</script>` : ''}${opener ? `<script>${OPENER}</script>` : ''}
 </body></html>`;
 }
 

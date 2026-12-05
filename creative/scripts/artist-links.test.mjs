@@ -93,5 +93,5 @@ test('the fan page of a profile shows the artist in a circle with Follow buttons
   assert.match(html, /<span>YouTube<\/span><em>Subscribe<\/em>/);
   assert.match(html, /og:type" content="profile"/);
   assert.match(html, /Follow Charlotte &lt;de&gt; Witte on Spotify and YouTube\./);
-  assert.doesNotMatch(html, /Listen|Play preview|<audio/);
+  assert.doesNotMatch(html, /\bListen\b|Play preview|<audio/);
 });

@@ -54,14 +54,16 @@ test('the cover on the page is sized for a phone, the shared preview keeps the f
 test('the editor\'s phone shows the same page, its links opening in a new tab', () => {
   const html = fanPage(LINK, 'https://mumoo.app/l/x', 'https://mumoo.app', { inPhone: true });
   assert.ok(html.includes('<base target="_blank">'));
-  assert.equal(html.replace('<base target="_blank">', '').replace('main{padding-top:64px}', ''), fanPage(LINK, 'https://mumoo.app/l/x', 'https://mumoo.app'));
+  const published = fanPage(LINK, 'https://mumoo.app/l/x', 'https://mumoo.app');
+  const plain = published.replace(/ data-(?:ios|android)="[^"]*"/g, '').replace(/<script>\(function\(\)\{var u=navigator\.userAgent[\s\S]*?<\/script>/, '');
+  assert.equal(html.replace('<base target="_blank">', '').replace('main{padding-top:64px}', ''), plain, 'the same page, without the apps\' links');
 });
 
 test('a published page sends its visits and presses home with its own small script, never the editor\'s phone, and loads no pixel', () => {
   const tracked = fanPage(LINK, 'https://mumoo.app/l/x', 'https://mumoo.app', { countAs: 'x' });
   assert.ok(tracked.includes('<body data-l="x">'));
   assert.ok(tracked.includes('data-s="spotify"') && tracked.includes('/api/smart-links/track'));
-  assert.ok(!/facebook|tiktok|googletagmanager|gtag/i.test(tracked.replace(/data-s="[^"]*"/g, '')), 'no third-party script');
+  assert.ok(!/<script[^>]*\ssrc=|facebook\.com|tiktok\.com|googletagmanager|gtag/i.test(tracked), 'no third-party script');
   for (const untracked of [fanPage(LINK, 'https://mumoo.app/l/x', 'https://mumoo.app'), fanPage(LINK, 'https://mumoo.app/l/x', 'https://mumoo.app', { countAs: 'x', inPhone: true })]) {
     assert.ok(!untracked.includes('/api/smart-links/track') && !untracked.includes('data-l='));
   }
@@ -71,13 +73,14 @@ test('a published page sends its visits and presses home with its own small scri
   assert.ok(POLICY.includes("connect-src 'self'"));
 });
 
-test('the only script is the preview player, and the page policy allows exactly it', () => {
+test('the scripts are the preview player and the apps\' opener, and the page policy allows exactly them', () => {
   const html = fanPage(LINK, 'https://mumoo.app/l/x', 'https://mumoo.app');
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
-  assert.equal(scripts.length, 1);
-  assert.ok(POLICY.includes(`'sha256-${createHash('sha256').update(scripts[0]).digest('base64')}'`));
+  assert.equal(scripts.length, 2);
+  for (const script of scripts) assert.ok(POLICY.includes(`'sha256-${createHash('sha256').update(script).digest('base64')}'`));
+  assert.equal([...POLICY.matchAll(/'sha256-/g)].length, 3);
   assert.ok(POLICY.includes("frame-ancestors 'none'"));
-  const quiet = fanPage({ ...LINK, preview: null, cover: null }, 'https://mumoo.app/l/x', 'https://mumoo.app');
+  const quiet = fanPage({ ...LINK, preview: null, cover: null, services: [{ service: 'spotify', url: 'https://spotify.link/abc', hidden: false }] }, 'https://mumoo.app/l/x', 'https://mumoo.app');
   assert.ok(!quiet.includes('<script') && !quiet.includes('<audio') && !quiet.includes('og:image'), 'no preview, no player; no cover, no image');
   assert.ok(missingPage('https://mumoo.app').includes('noindex'));
   const deezer = fanPage({ ...LINK, preview: 'deezer:908604612' }, 'https://mumoo.app/l/x', 'https://mumoo.app');
