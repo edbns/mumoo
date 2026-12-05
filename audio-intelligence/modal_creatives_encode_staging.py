@@ -56,7 +56,7 @@ OPT_KEYS = {
     "style", "font", "fontSecondary", "layout",
     "cues", "music", "fallbackText", "plateId", "typeStyle", "typeFinish", "typeAccent", "typeEmphasis", "grade", "lyrics", "colors", "effectId",
     "motionShots", "reel", "reelPins", "reelOpener", "plainLook", "cutSeed", "look", "inkSet", "windowMode", "windowPalette", "windowAllowed", "windowShape",
-    "treatment", "treatmentVariant", "preset", "presetTake", "technique", "clock",
+    "treatment", "treatmentVariant", "preset", "presetTake", "technique", "genreGrade", "clock",
 }
 HEX_RE = re.compile(r"^#[0-9a-f]{6}$")
 # A Director's reel: two to twelve library pictures or clips the page fetches itself, from links the site made for them (private bucket, signed, short-lived).
@@ -100,6 +100,8 @@ PRESETS = {
 }
 # Camera techniques over an edit preset (creative/src/camera-techniques.ts; a test keeps these in step).
 TECHNIQUES = {"velocity", "punch", "pulse", "whip", "zoomout", "flash", "shake", "glow", "film", "tape", "trails", "glitch"}
+# The colours an edit preset may be graded in (creative/src/genre-grades.ts; a test keeps these in step).
+GENRE_GRADES = {"steel", "blood", "silver", "film", "xerox", "acid"}
 RISO_INK_SETS = {"pink-blue", "orange-teal", "violet-coral", "red-green"}
 # Pulse's colour sets (creative/src/pack-pulise.ts).
 PULISE_SETS = {"red", "green"}
@@ -373,6 +375,9 @@ def parse_meta(raw: str) -> dict:
             raise ValueError("technique")
         if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0 < strength <= 1:
             raise ValueError("technique")
+    # A genre grade colours an edit preset's picture: never over a live look, Riso or a Wild Card, which bring their own colour or none.
+    if "genreGrade" in opts and (opts["genreGrade"] not in GENRE_GRADES or "preset" not in opts or "look" in opts or opts["style"] == "riso" or "plainLook" in opts):
+        raise ValueError("genreGrade")
     # A Wild Card: an edit preset's cuts and camera with none of its colour.
     if "plainLook" in opts and (opts["plainLook"] is not True or "preset" not in opts):
         raise ValueError("plainLook")

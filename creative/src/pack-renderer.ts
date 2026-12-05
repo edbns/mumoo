@@ -42,6 +42,7 @@ import { bentoTiles } from './pack-treatment';
 import { DISSOLVE_MS, TRANSITION, isPresetId, isPresetTake, presetRhythm, type PresetId } from './edit-presets';
 import { fitTreatment, presetFrame, presetStepMs } from './preset-motion';
 import { isCardTechnique, withTechnique, type CardTechnique } from './camera-techniques';
+import { isGenreGradeId, withGenreGrade, type GenreGradeId } from './genre-grades';
 import { PICTURE_BODY_MS, bodyWithin, fetchFresh } from './fetch-fresh';
 import { REC_FONT, createPresetPass, type PresetPass } from './pack-preset';
 import type { TypeEmphasis, TypeFinish } from './type-finish';
@@ -123,6 +124,8 @@ export type PackRendererOpts = {
   presetTake?: string;
   /** A camera technique over the preset (`camera-techniques.ts`). */
   technique?: CardTechnique;
+  /** The colour the preset is graded in, in place of its own (`genre-grades.ts`). */
+  genreGrade?: GenreGradeId;
 };
 
 /** The font families a card draws with, so each is fetched (from this site) the first time a card needs it, not before. */
@@ -351,6 +354,7 @@ export async function createPackRenderer(
         if (current.technique && (!preset || !isCardTechnique(current.technique))) throw new Error('A camera technique needs a known technique over an edit preset.');
         if (current.reelOpener !== undefined && !(Number.isInteger(current.reelOpener) && current.reel?.[current.reelOpener]?.kind === 'clip')) throw new Error('A Wild Card opens on one clip of its reel.');
         if (current.plainLook && !preset) throw new Error('A plain look goes over an edit preset.');
+        if (current.genreGrade && (!preset || !isGenreGradeId(current.genreGrade) || cutOnly(current))) throw new Error('A genre grade colours an edit preset’s picture.');
         const presetLook = cutOnly(current) ? null : preset;
         const presetCut = presetCutOf(current);
         const windowMode = style === 'window' ? checkWindow(current) : null;
@@ -470,7 +474,8 @@ export async function createPackRenderer(
           const cutsMs = reel ? reel.cutsMs() : motion && !current.look ? cuts.slice(1).map(cut => cut.atMs) : [];
           const seed = current.cutSeed ?? 0;
           const at = { ms, cutsMs, durationMs: durationOf(current), music: current.music, energy, seed };
-          const moment = withTechnique(presetFrame(presetLook, presetTake, at), current.technique, at);
+          const framed = presetFrame(presetLook, presetTake, at);
+          const moment = withTechnique({ ...framed, look: withGenreGrade(framed.look, current.genreGrade) }, current.technique, at);
           const fitted = style === 'treatment' ? fitTreatment(moment, current.treatment) : moment;
           picture = presetPass.draw(picture, fitted, ms, seed, app.renderer);
           // The camcorder's REC display is on the first tile only.

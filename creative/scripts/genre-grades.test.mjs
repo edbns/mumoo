@@ -1,0 +1,123 @@
+/**
+ * Genre grades (the owner's palette and grade table of 4 Dec 2026): Live & Raw's edits are graded by the song's style, steel and
+ * amber for nu-metal, blood and silver for metal, 16mm film for alternative rock, photocopy or acid for punk, in place of the preset's
+ * colour; the preview and the cloud draw the same, and the worker takes only a known grade over a preset.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+const server = await createServer({ server: { middlewareMode: true, hmr: false }, logLevel: 'error' });
+const grades = await server.ssrLoadModule('/src/genre-grades.ts');
+const motion = await server.ssrLoadModule('/src/preset-motion.ts');
+const pack = await server.ssrLoadModule('/src/creatives-pack.ts');
+await server.close();
+
+test('a rock, metal or punk song gets the grades of its style, then of where it sits; other boards get none', () => {
+  const live = (style, subGenre = 'General Rock', genre = 'Rock') => grades.gradesFor('live-raw', { genre, subGenre, style });
+  assert.deepEqual(live('nu metal'), ['steel']);
+  assert.deepEqual(live('rap rock'), ['steel']);
+  assert.deepEqual(live('hard rock'), ['steel']);
+  assert.deepEqual(live('metalcore', 'General Metal', 'Metal'), ['blood', 'silver']);
+  assert.deepEqual(live('heavy metal music', 'Heavy Metal / Hard Rock', 'Metal'), ['blood', 'silver']);
+  assert.deepEqual(live('alternative rock', 'Alternative / Indie Rock'), ['film']);
+  assert.deepEqual(live('grunge', 'Alternative / Indie Rock'), ['film']);
+  assert.deepEqual(live('pop-punk', 'Pop-Punk', 'Punk'), ['xerox', 'acid']);
+  assert.deepEqual(live('emo', 'General Punk', 'Punk'), ['xerox', 'acid']);
+  assert.deepEqual(live(undefined, 'Extreme Metal (Thrasher, Death)', 'Metal'), ['blood', 'silver']);
+  assert.deepEqual(live(undefined, 'Hardcore Punk', 'Punk'), ['xerox', 'acid']);
+  assert.deepEqual(live(undefined, 'Heavy Metal / Hard Rock', 'Metal'), ['steel']);
+  assert.deepEqual(live(undefined, 'Psychedelic Rock'), ['film']);
+  for (const board of ['rave-warehouse', 'street-concrete', 'horizon-soul', 'sad-melancholy', null]) assert.deepEqual(grades.gradesFor(board, { genre: 'Rock', style: 'nu metal' }), [], String(board));
+});
+
+test('a grade sets the colour and keeps the preset\'s texture: its tape, its gate, and at least its grain', () => {
+  const vhs = motion.lookOf('vhs', 'rec');
+  for (const id of grades.GENRE_GRADE_IDS) {
+    const graded = grades.withGenreGrade(vhs, id);
+    const { grain, vignette, ...colour } = grades.GENRE_GRADES[id];
+    for (const [key, value] of Object.entries(colour)) assert.deepEqual(graded[key], value, `${id}: ${key}`);
+    assert.equal(graded.chroma, vhs.chroma, id);
+    assert.equal(graded.tracking, vhs.tracking, id);
+    assert.ok(graded.grain >= grain && graded.grain >= vhs.grain, id);
+    assert.ok(graded.vignette >= vignette, id);
+  }
+  assert.equal(grades.withGenreGrade(vhs, undefined), vhs);
+  assert.ok(grades.GENRE_GRADES.steel.saturation < 0.7 && grades.GENRE_GRADES.steel.contrast > 1.2, 'steel is a bleach bypass');
+  assert.ok(grades.GENRE_GRADES.steel.shadow[2] > 0 && grades.GENRE_GRADES.steel.highlight[0] > grades.GENRE_GRADES.steel.highlight[2], 'cold shadows, amber highlights');
+  assert.ok(grades.GENRE_GRADES.film.shadow[1] > grades.GENRE_GRADES.film.shadow[0], 'alternative rock\'s shadows lean green');
+  assert.ok(grades.GENRE_GRADES.blood.shadow[0] > 0 && grades.GENRE_GRADES.blood.crush > 0, 'metal\'s blacks are crushed, its shadows red');
+  assert.equal(grades.GENRE_GRADES.xerox.mono, 1, 'punk\'s photocopy is black and white');
+});
+
+const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const clip = n => ({ id: uuid(n), kind: 'video', attitudes: [], tags: [], genre: null, subGenre: null, url: `https://x/${n}`, motionUrl: `https://x/${n}.mp4`, shots: [[0, 3000], [3000, 6000]] });
+const LIBRARY = Array.from({ length: 10 }, (_, i) => ({ ...clip(i + 1), boards: ['live-raw'] }));
+
+function profile(genre, subGenre, style) {
+  const frames = Array.from({ length: 20 }, (_, i) => ({ timeMs: i * 100, rms: 0.2, onsetStrength: 1, centroidHz: 2200, bandwidthHz: 1600, rolloffHz: 3000 }));
+  return {
+    version: 1,
+    clip: { sourceSha256: 'd'.repeat(64), offsetMs: 0, durationMs: 15000 },
+    creator: { primaryGenre: { value: genre, source: 'creator' }, subGenre: { value: subGenre, source: 'creator' }, ...(style ? { style: { value: style, name: style, source: 'creator' } } : {}) },
+    musicAnalysis: { status: 'ready', clip: {}, result: { rhythm: { tempo: { status: 'estimated', bpm: 140, gridBpm: 140, alternativesBpm: [] }, beatsMs: [1000, 2000] }, features: { transientsMs: Array.from({ length: 10 }, (_, i) => 50 + i * 190), frames } } },
+    approvedLyrics: { cues: [{ text: 'hello', startMs: 0, endMs: 380 }], source: 'creator_reviewed' },
+    lyricMeaning: { status: 'ready', meaning: { attitude: 'angry', sadness: 0, intensity: 4 } },
+  };
+}
+
+test('Live & Raw\'s preset cards are graded by the song; its live looks and Riso, and every other board, are not', () => {
+  const nu = profile('Metal', 'General Metal', 'nu metal');
+  const graded = pack.recommendRow('photography', nu, 0, [], LIBRARY);
+  assert.ok(graded.length && graded.every(slot => slot.preset && slot.genreGrade === 'steel'), graded.map(slot => slot.reason).join('\n'));
+  const punk = pack.recommendRow('photography', profile('Punk', 'Pop-Punk', 'pop-punk'), 0, [], LIBRARY);
+  assert.ok(punk.every(slot => ['xerox', 'acid'].includes(slot.genreGrade)));
+  for (const row of ['thermal', 'riso']) {
+    for (const slot of pack.recommendRow(row, nu, 0, [{ id: 'p1', cutout: true }], LIBRARY)) assert.equal(slot.genreGrade, undefined, `${row} colours the picture itself`);
+  }
+  const trap = profile('Hip-Hop & Rap', 'Trap', 'trap music');
+  assert.ok(pack.recommendRow('photography', trap, 0, [], LIBRARY).every(slot => slot.genreGrade === undefined), 'trap is not graded');
+});
+
+const worker = fileURLToPath(new URL('../../audio-intelligence/modal_creatives_encode_staging.py', import.meta.url));
+
+test('the worker\'s GENRE_GRADES stay in step with genre-grades.ts', () => {
+  const block = readFileSync(worker, 'utf8').match(/GENRE_GRADES = \{([^}]*)\}/);
+  assert.ok(block, 'GENRE_GRADES missing from the worker');
+  assert.deepEqual(block[1].match(/"[a-z]+"/g).map(word => word.slice(1, -1)).sort(), [...grades.GENRE_GRADE_IDS].sort());
+});
+
+const PROGRAM = `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("encode", "modal_creatives_encode_staging.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+answers = []
+for case in json.load(sys.stdin):
+    try:
+        module.parse_meta(json.dumps({"opts": case}))
+        answers.append(True)
+    except ValueError:
+        answers.append(False)
+print(json.dumps(answers))
+`;
+const R2 = 'https://abc123.r2.cloudflarestorage.com/bucket/library/x?X-Amz-Signature=1';
+const card = change => ({ style: 'treatment', treatment: 'bento', treatmentVariant: 'mosaic', font: 'Anton', fontSecondary: 'Anton', layout: { rotate: 0, scaleBias: 1, cut: 0, seed: 3 }, cues: [], fallbackText: '', typeStyle: 'karaoke',
+  reel: [{ kind: 'photo', url: R2 }, { kind: 'photo', url: R2 }], preset: 'kodak', presetTake: 'portra-drift', ...change });
+const cases = [
+  ...grades.GENRE_GRADE_IDS.map(id => [card({ genreGrade: id }), true]),
+  [card({ genreGrade: 'steel', technique: { id: 'glitch', strength: 0.9 } }), true],
+  [card({ genreGrade: 'sepia' }), false],
+  [card({ genreGrade: 'steel', preset: undefined, presetTake: undefined }), false],
+  [card({ genreGrade: 'steel', plainLook: true }), false],
+];
+const python = spawnSync('python3', ['-c', 'import modal'], { encoding: 'utf8' });
+
+test('the worker takes a known grade over a preset, and refuses the rest', { skip: python.status !== 0 && 'Python with Modal is not installed' }, () => {
+  const run = spawnSync('python3', ['-c', PROGRAM], { cwd: fileURLToPath(new URL('../../audio-intelligence/', import.meta.url)), input: JSON.stringify(cases.map(([opts]) => opts)), encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), cases.map(([, accepted]) => accepted));
+});

@@ -38,6 +38,7 @@ import {
 } from './treatment-deal';
 import { presetAt, presetTitle, takeAt, type PresetId } from './edit-presets';
 import { techniqueFor, type CardTechnique } from './camera-techniques';
+import { gradesFor, type GenreGradeId } from './genre-grades';
 import { REEL_STILLS } from './pack-director';
 import { lyricPins, type LyricLine, type LyricPin } from './lyric-match';
 import { phrasesFor } from './lyric-motion';
@@ -151,6 +152,8 @@ export type CreativesPackSlot = {
   presetTake?: string;
   /** A camera technique over the preset (`camera-techniques.ts`), from the song's mood board. */
   technique?: CardTechnique;
+  /** The colour the preset is graded in (`genre-grades.ts`), from the song's mood board and style, in place of the preset's own. */
+  genreGrade?: GenreGradeId;
   typeStyle?: TypeStyleId;
   /** How the lyric letters are finished (type-finish.ts), and the song's colour for a picture with none. Solid, and no colour, when absent. */
   typeFinish?: TypeFinish;
@@ -712,16 +715,20 @@ export function recommendRow(row: ShelfRow, profile: CreativeProfileV1, generati
   // shelf shows them all, and each Refresh moves every template on to another.
   const preset = presetAt({ genre, subGenre: profile.creator.subGenre?.value, style: profile.creator.style?.name }, generation + Math.max(0, place), intent?.drive);
   const techniqueBoard = shelfBoard(profile);
+  const grades = gradesFor(techniqueBoard, { genre, subGenre: profile.creator.subGenre?.value, style: profile.creator.style?.name });
   const withPreset = (slots: CreativesPackSlot[], cutOnly = false) => slots.map((slot, index) => {
     const presetTake = takeAt(preset, generation, index);
     const technique = techniqueFor(techniqueBoard, preset, presetTake, n => hashPick(seed, `technique:${index}`, n), cutOnly || Boolean(slot.look));
+    // Over a live look or Riso only the preset's cut is used: they colour the picture themselves.
+    const genreGrade = grades.length && !cutOnly && !slot.look ? grades[hashPick(seed, `grade:${index}`, grades.length)] : undefined;
     return {
       ...slot,
       label: [presetTitle(preset), slot.label].join(' · '),
-      reason: `${slot.reason} · ${preset}${technique ? ` · ${technique.id}` : ''}`,
+      reason: `${slot.reason} · ${preset}${technique ? ` · ${technique.id}` : ''}${genreGrade ? ` · ${genreGrade}` : ''}`,
       preset,
       presetTake,
       ...(technique ? { technique } : {}),
+      ...(genreGrade ? { genreGrade } : {}),
     };
   });
   // Screenshot is a phone screen of the lyrics: no preset's cut or film look shows on it.
@@ -857,6 +864,7 @@ export function wildCard(profile: CreativeProfileV1, page: number, pool: readonl
   delete card.grade;
   delete card.look;
   delete card.technique;
+  delete card.genreGrade;
   delete card.colourFit;
   const pins = base.reelPins?.filter(pin => reelIds.includes(pin.id)) ?? [];
   if (pins.length) card.reelPins = pins;
